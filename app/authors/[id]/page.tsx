@@ -149,7 +149,7 @@ async function getCurrentlyReadingBooksByAuthor(authorId: string, currentUserId:
         }
       })
     )
-    const booksMap = new Map(books.filter(Boolean).map((b: any) => [b.id, b]))
+    const booksMap = new Map<string, any>(books.filter(Boolean).map((b: any) => [b.id, b]))
 
     // Fetch user details
     const users = await Promise.all(
@@ -163,7 +163,7 @@ async function getCurrentlyReadingBooksByAuthor(authorId: string, currentUserId:
         }
       })
     )
-    const usersMap = new Map(users.filter(Boolean).map((u: any) => [u.id || u._id, u]))
+    const usersMap = new Map<string, any>(users.filter(Boolean).map((u: any) => [u.id || u._id, u]))
 
     // Transform to match CurrentlyReadingBook interface
     return readingProgress.map((rp: any) => {

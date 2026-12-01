@@ -314,11 +314,19 @@ export function FloatingChat({
 
   useEffect(() => {
     if (!user) return
+    // Stop polling permanently once the messaging backend reports it is
+    // unavailable (e.g. 401/404/5xx). Without this the poll hammers the API
+    // every 3s forever when the backing store is down.
+    let stopped = false
     const refreshUnread = async () => {
+      if (stopped) return
       const { open: chatOpen, activeConversationId: activeId } = chatStateRef.current
-      const conversations = (await fetch('/api/messages/direct', { cache: 'no-store' }).then(
-        (response) => (response.ok ? response.json() : [])
-      )) as Conversation[]
+      const conversationsResponse = await fetch('/api/messages/direct', { cache: 'no-store' })
+      if (!conversationsResponse.ok) {
+        stopped = true
+        return
+      }
+      const conversations = (await conversationsResponse.json()) as Conversation[]
       const unread = await Promise.all(
         conversations.map(async (record) => {
           const conversation = normalizeDirectConversation(record)
@@ -366,7 +374,13 @@ export function FloatingChat({
       broadcastChatUnreadTotal(nextUnread.reduce((sum, item) => sum + item.unread_count, 0))
     }
     void refreshUnread()
-    const interval = window.setInterval(() => void refreshUnread(), 3000)
+    const interval = window.setInterval(() => {
+      if (stopped) {
+        window.clearInterval(interval)
+        return
+      }
+      void refreshUnread()
+    }, 3000)
     return () => window.clearInterval(interval)
   }, [enableUnreadPolling, user, userId])
 

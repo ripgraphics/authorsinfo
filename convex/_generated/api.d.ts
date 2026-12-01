@@ -50,6 +50,7 @@ import type * as queries_reviews from "../queries/reviews.js";
 import type * as queries_shelves from "../queries/shelves.js";
 import type * as queries_users from "../queries/users.js";
 import type * as shared_follows from "../shared/follows.js";
+import type * as shared_friends from "../shared/friends.js";
 import type * as supabaseTables from "../supabaseTables.js";
 
 import type {
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   "queries/shelves": typeof queries_shelves;
   "queries/users": typeof queries_users;
   "shared/follows": typeof shared_follows;
+  "shared/friends": typeof shared_friends;
   supabaseTables: typeof supabaseTables;
 }>;
 

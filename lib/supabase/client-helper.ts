@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import type { Database } from '@/types/database'
+import { withOfflineGuard } from './offline'
 
 /**
  * Helper to create Supabase server client for route handlers with Next.js 15 async cookies support
@@ -13,6 +14,7 @@ export async function createRouteHandlerClientAsync() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: withOfflineGuard() },
       cookies: {
         getAll() {
           return cookieStore.getAll()
@@ -41,6 +43,7 @@ export async function createServerComponentClientAsync() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: withOfflineGuard() },
       cookies: {
         getAll() {
           return cookieStore.getAll()
@@ -69,6 +72,7 @@ export async function createServerActionClientAsync() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: withOfflineGuard() },
       cookies: {
         getAll() {
           return cookieStore.getAll()

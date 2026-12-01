@@ -1,4 +1,5 @@
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { withOfflineGuard } from './offline'
 
 // Use SUPABASE_URL if set, otherwise fallback to NEXT_PUBLIC_SUPABASE_URL
 const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -23,7 +24,7 @@ export const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceKe
     persistSession: false,
   },
   global: {
-    fetch: (url, options) => {
+    fetch: withOfflineGuard((url, options) => {
       const controller = new AbortController()
       const { signal } = controller
 
@@ -31,7 +32,7 @@ export const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceKe
       const timeoutId = setTimeout(() => controller.abort(), 15000)
 
       return fetch(url, { ...options, signal }).finally(() => clearTimeout(timeoutId))
-    },
+    }),
   },
 })
 

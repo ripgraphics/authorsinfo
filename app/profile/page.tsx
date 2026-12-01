@@ -1,48 +1,24 @@
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { Button } from '@/components/ui/button'
-import { createServerComponentClientAsync } from '@/lib/supabase/client-helper'
-import { supabaseAdmin } from '@/lib/supabase/server'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 
+export const dynamic = 'force-dynamic'
+
+/**
+ * Resolves the signed-in user's profile URL and redirects to it.
+ *
+ * Auth and user data both come from Convex. The previous implementation read
+ * the Supabase session and then looked up `users.permalink` through the
+ * Supabase admin client; Supabase is decommissioned, so that path always
+ * redirected to `/login`.
+ */
 export default async function ProfilePage() {
-  const supabase = await createServerComponentClientAsync()
+  const currentUser = await fetchQuery(api.auth.getCurrentUser, {}).catch(() => null)
 
-  try {
-    // Get the current user from the session using getUser() for better security
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser()
-
-    if (error) {
-      console.error('Error getting user:', error)
-      // Redirect to login if there's an error
-      redirect('/login')
-    }
-
-    if (!user) {
-      // Redirect to login if no user is authenticated
-      redirect('/login')
-    }
-
-    // Get the user's permalink from the database
-    const { data: userData, error: userError } = await supabaseAdmin
-      .from('users')
-      .select('permalink')
-      .eq('id', user.id)
-      .single()
-
-    if (userError || !userData) {
-      console.error('Error getting user data:', userError)
-      // Fallback to UUID if permalink not found
-      redirect(`/profile/${user.id}`)
-    }
-
-    // Redirect to the user's profile page using their permalink
-    const profileUrl = userData.permalink ? `/profile/${userData.permalink}` : `/profile/${user.id}`
-    redirect(profileUrl)
-  } catch (error) {
-    console.error('Error in profile page:', error)
+  if (!currentUser) {
     redirect('/login')
   }
+
+  const handle = currentUser.permalink ?? currentUser.supabaseId ?? currentUser.userId
+  redirect(`/profile/${handle}`)
 }

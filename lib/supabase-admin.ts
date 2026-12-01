@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { Database } from '@/types/database'
+import { withOfflineGuard } from '@/lib/supabase/offline'
 
 // This client should only be used server-side
 if (typeof window !== 'undefined') {
@@ -21,6 +22,9 @@ export const supabaseAdmin = createClient<Database>(
     auth: {
       autoRefreshToken: false,
       persistSession: false,
+    },
+    global: {
+      fetch: withOfflineGuard(),
     },
   }
 )

@@ -26,6 +26,13 @@ interface FormatTypeSelectProps {
   onChange: (value: number | null) => void
   placeholder?: string
   disabled?: boolean
+  /**
+   * Provide the full option list and the selected option's label to keep this
+   * component fully reusable. When both are omitted the component fetches from
+   * the database so it still works when rendered without a container.
+   */
+  options?: FormatType[]
+  selectedName?: string
 }
 
 export function FormatTypeSelect({
@@ -33,14 +40,23 @@ export function FormatTypeSelect({
   onChange,
   placeholder = 'Select format type',
   disabled = false,
+  options: optionsProp,
+  selectedName: selectedNameProp,
 }: FormatTypeSelectProps) {
   const [open, setOpen] = useState(false)
   const [formatTypes, setFormatTypes] = useState<FormatType[]>([])
   const [loading, setLoading] = useState(true)
-  const [selectedFormatType, setSelectedFormatType] = useState<FormatType | null>(null)
 
-  // Fetch format types from the database
+  // When options are passed in, render them directly and skip the fetch so the
+  // component is fully prop-driven and reusable in any context.
+  const isControlled = Boolean(optionsProp)
+  const resolvedFormatTypes = isControlled ? optionsProp! : formatTypes
+  const resolvedSelectedName =
+    selectedNameProp ?? (resolvedFormatTypes.find((ft) => ft.id === value)?.name ?? null)
+
+  // Fetch format types from the database (only when not driven by props)
   useEffect(() => {
+    if (isControlled) return
     async function fetchFormatTypes() {
       try {
         setLoading(true)
@@ -60,36 +76,11 @@ export function FormatTypeSelect({
     }
 
     fetchFormatTypes()
-  }, [])
+  }, [isControlled])
 
-  // Fetch the selected format type when value changes
-  useEffect(() => {
-    async function fetchSelectedFormatType() {
-      if (!value) {
-        setSelectedFormatType(null)
-        return
-      }
-
-      try {
-        const { data, error } = await supabaseClient
-          .from('format_types')
-          .select('*')
-          .eq('id', value)
-          .single()
-
-        if (error) {
-          console.error('Error fetching selected format type:', error)
-          return
-        }
-
-        setSelectedFormatType(data as FormatType)
-      } catch (error) {
-        console.error('Error in fetchSelectedFormatType:', error)
-      }
-    }
-
-    fetchSelectedFormatType()
-  }, [value])
+  // The selected option's label is derived from the option list, so no
+  // separate fetch is needed when props are supplied.
+  const displayValue = resolvedSelectedName ?? placeholder
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -101,7 +92,7 @@ export function FormatTypeSelect({
           className="w-full justify-between"
           disabled={disabled}
         >
-          {selectedFormatType ? selectedFormatType.name : placeholder}
+          {displayValue}
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -111,7 +102,7 @@ export function FormatTypeSelect({
           <CommandList>
             <CommandEmpty>No format type found.</CommandEmpty>
             <CommandGroup className="max-h-64 overflow-y-auto">
-              {formatTypes.map((formatType) => (
+              {resolvedFormatTypes.map((formatType) => (
                 <CommandItem
                   key={formatType.id}
                   value={formatType.name}

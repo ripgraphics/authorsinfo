@@ -1,5 +1,6 @@
 import { query } from '../_generated/server'
 import { v } from 'convex/values'
+import { loadFriendshipsFor, otherParty, resolveUserKey } from '../shared/friends'
 
 /**
  * Get a user by ID (Supabase UUID or Convex _id) or permalink
@@ -57,30 +58,20 @@ export const getProfile = query({
 export const getUserStats = query({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    // Resolve user to Convex _id
-    const userResults = await ctx.db
-      .query('users')
-      .filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId)))
-      .take(1)
-    const user = userResults[0]
-    if (!user) return { completedBooks: 0, totalFriends: 0, followersCount: 0 }
+    const userKey = await resolveUserKey(ctx, args.userId)
+    if (!userKey) return { completedBooks: 0, totalFriends: 0, followersCount: 0 }
 
-    const progress = await ctx.db.query('readingProgress').take(500)
-    const friends = await ctx.db.query('userFriends').take(500)
+    const progress = await ctx.db.query('reading_progress').take(500)
+    const friendships = await loadFriendshipsFor(ctx, userKey)
     const follows = await ctx.db.query('follows').take(500)
 
     const completedBooks = progress.filter(
-      p => p.userId === user.supabaseId && p.status === 'completed'
+      p => (p.userId ?? p.user_id) === userKey && p.status === 'completed'
     ).length
 
-    const totalFriends = friends.filter(f =>
-      ((f.userId === user.supabaseId && f.status === 'accepted') ||
-       (f.friendId === user.supabaseId && f.status === 'accepted'))
-    ).length
+    const totalFriends = friendships.filter(f => f.status === 'accepted').length
 
-    const followersCount = follows.filter(
-      f => f.followingId === user.supabaseId
-    ).length
+    const followersCount = follows.filter(f => f.followingId === userKey).length
 
     return { completedBooks, totalFriends, followersCount }
   },
@@ -95,36 +86,41 @@ export const getCurrentlyReadingBooksForUser = query({
     viewerId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const isOwner = args.viewerId === args.profileOwnerId
-    
-    // Get user privacy settings
-    const privacySettings = await ctx.db.query('userPrivacySettings').collect()
-    const settings = privacySettings.find((s: any) => s.userId === args.profileOwnerId)
-    
+    const ownerKey = await resolveUserKey(ctx, args.profileOwnerId)
+    if (!ownerKey) return []
+    const viewerKey = args.viewerId ? await resolveUserKey(ctx, args.viewerId) : null
+
+    const isOwner = viewerKey !== null && viewerKey === ownerKey
+
+    // Get user privacy settings (imported table uses snake_case columns)
+    const privacySettings = await ctx.db.query('user_privacy_settings').collect()
+    const settings = privacySettings.find(
+      (s: any) => (s.user_id ?? s.userId) === ownerKey
+    )
+
     // Determine if viewer can see reading progress
     let canViewProgress = isOwner
     if (!isOwner) {
-      if (!args.viewerId) {
-        canViewProgress = settings?.allowPublicReadingProfile === true
+      if (!viewerKey) {
+        canViewProgress = settings?.allow_public_reading_profile === true
       } else {
-        // Check if viewer is friend
-        const friends = await ctx.db.query('userFriends').collect()
-        const isFriend = friends.some((f: any) => 
-          f.status === 'accepted' && 
-          ((f.userId === args.viewerId && f.friendId === args.profileOwnerId) ||
-           (f.userId === args.profileOwnerId && f.friendId === args.viewerId))
+        const friendships = await loadFriendshipsFor(ctx, viewerKey)
+        const isFriend = friendships.some(
+          f =>
+            f.status === 'accepted' &&
+            ((f.userId === viewerKey && f.friendId === ownerKey) ||
+              (f.userId === ownerKey && f.friendId === viewerKey))
         )
-        
-        // Check if viewer is following
+
         const follows = await ctx.db.query('follows').collect()
-        const isFollowing = follows.some((f: any) => 
-          f.followerId === args.viewerId && f.followingId === args.profileOwnerId
+        const isFollowing = follows.some(
+          (f: any) => f.followerId === viewerKey && f.followingId === ownerKey
         )
-        
-        canViewProgress = 
-          settings?.allowPublicReadingProfile === true ||
-          (settings?.allowFriendsToSeeReading === true && isFriend) ||
-          (settings?.allowFollowersToSeeReading === true && isFollowing)
+
+        canViewProgress =
+          settings?.allow_public_reading_profile === true ||
+          (settings?.allow_friends_to_see_reading === true && isFriend) ||
+          (settings?.allow_followers_to_see_reading === true && isFollowing)
       }
     }
     
@@ -134,30 +130,33 @@ export const getCurrentlyReadingBooksForUser = query({
     
     // Fetch reading progress entries with status = 'in_progress'
     const progress = await ctx.db.query('reading_progress').collect()
-    const currentlyReadingProgress = progress.filter((p: any) => 
-      (p.userId === args.profileOwnerId || p.user_id === args.profileOwnerId) && 
-      p.status === 'in_progress'
-    ).sort((a: any, b: any) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    
+    const currentlyReadingProgress = progress
+      .filter(
+        (p: any) =>
+          (p.userId ?? p.user_id) === ownerKey && p.status === 'in_progress'
+      )
+      .sort((a: any, b: any) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+
     if (currentlyReadingProgress.length === 0) {
       return []
     }
-    
+
     // Filter by reading_progress-level privacy if viewer is not the owner
     let filteredProgress = currentlyReadingProgress
-    if (!isOwner && args.viewerId) {
-      const friends = await ctx.db.query('userFriends').collect()
-      const isFriend = friends.some((f: any) => 
-        f.status === 'accepted' && 
-        ((f.userId === args.viewerId && f.friendId === args.profileOwnerId) ||
-         (f.userId === args.profileOwnerId && f.friendId === args.viewerId))
+    if (!isOwner && viewerKey) {
+      const friendships = await loadFriendshipsFor(ctx, viewerKey)
+      const isFriend = friendships.some(
+        f =>
+          f.status === 'accepted' &&
+          ((f.userId === viewerKey && f.friendId === ownerKey) ||
+            (f.userId === ownerKey && f.friendId === viewerKey))
       )
-      
+
       const follows = await ctx.db.query('follows').collect()
-      const isFollowing = follows.some((f: any) => 
-        f.followerId === args.viewerId && f.followingId === args.profileOwnerId
+      const isFollowing = follows.some(
+        (f: any) => f.followerId === viewerKey && f.followingId === ownerKey
       )
-      
+
       filteredProgress = currentlyReadingProgress.filter((rp: any) => {
         return (
           rp.privacyLevel === 'public' ||
@@ -180,7 +179,12 @@ export const getCurrentlyReadingBooksForUser = query({
     
     // Fetch books with cover images, permalinks, and pages
     const books = await ctx.db.query('books').collect()
-    const booksMap = new Map(books.filter((b: any) => currentlyReadingBookIds.includes(b.id || b._id)).map((b: any) => [b.id || b._id, b]))
+    const bookKey = (b: any) => b.supabaseId ?? b.id ?? b._id
+    const booksMap = new Map(
+      books
+        .filter((b: any) => currentlyReadingBookIds.includes(bookKey(b)))
+        .map((b: any) => [bookKey(b), b])
+    )
     
     // Fetch authors for all currently reading books
     const bookAuthors = await ctx.db.query('book_authors').collect()
@@ -316,29 +320,38 @@ export const getUserBooks = query({
 export const getUserFriends = query({
   args: { userId: v.string(), page: v.optional(v.number()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const friends = await ctx.db.query('userFriends').collect()
+    const userKey = await resolveUserKey(ctx, args.userId)
+    if (!userKey) return { friends: [], count: 0 }
+
+    const rows = await loadFriendshipsFor(ctx, userKey)
+    const accepted = rows.filter(row => row.status === 'accepted')
+    if (accepted.length === 0) return { friends: [], count: 0 }
+
     const users = await ctx.db.query('users').collect()
-    
-    const friendIds = new Set<string>()
-    friends.forEach((f: any) => {
-      if (f.status !== 'accepted') return
-      if (f.userId === args.userId) {
-        friendIds.add(f.friendId)
-      }
-      if (f.friendId === args.userId) {
-        friendIds.add(f.userId)
-      }
-    })
-    
-    const friendsList = Array.from(friendIds).map((id: string) => {
-      const user = users.find((u: any) => u.id === id || u._id === id)
-      return user ? { id: user.id || user._id, name: user.name, email: user.email } : null
-    }).filter(Boolean)
-    
+    const userMap = new Map<string, any>()
+    for (const u of users) {
+      if (u.supabaseId) userMap.set(u.supabaseId, u)
+      userMap.set(u._id, u)
+    }
+
+    const friendsList = accepted
+      .map(row => {
+        const otherId = otherParty(row, userKey)
+        const user = userMap.get(otherId)
+        return user
+          ? {
+              id: (user.supabaseId as string | null) ?? user._id,
+              name: user.name,
+              email: user.email,
+            }
+          : null
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+
     const page = args.page ?? 1
     const limit = args.limit ?? 50
     const offset = (page - 1) * limit
-    
+
     return {
       friends: friendsList.slice(offset, offset + limit),
       count: friendsList.length,

@@ -1,198 +1,189 @@
 import { query } from '../_generated/server'
 import { v } from 'convex/values'
+import {
+  loadFriendshipsFor,
+  loadUserMap,
+  otherParty,
+  resolveUserKey,
+} from '../shared/friends'
 
 /**
- * Check if two users are friends
+ * Check if two users are friends.
  */
 export const checkFriendship = query({
   args: { userId1: v.string(), userId2: v.string() },
   handler: async (ctx, args) => {
-    const [user1Results, user2Results] = await Promise.all([
-      ctx.db.query('users').filter(q => q.or(q.eq('supabaseId', args.userId1), q.eq('_id', args.userId1))).take(1),
-      ctx.db.query('users').filter(q => q.or(q.eq('supabaseId', args.userId2), q.eq('_id', args.userId2))).take(1),
+    const [key1, key2] = await Promise.all([
+      resolveUserKey(ctx, args.userId1),
+      resolveUserKey(ctx, args.userId2),
     ])
-    const user1 = user1Results[0]
-    const user2 = user2Results[0]
-    if (!user1 || !user2) return false
+    if (!key1 || !key2) return false
 
-    const friendResults = await ctx.db
-      .query('userFriends')
-      .filter(q => q.or(
-        q.and(q.eq('userId', user1.supabaseId ?? user1._id), q.eq('friendId', user2.supabaseId ?? user2._id)),
-        q.and(q.eq('userId', user2.supabaseId ?? user2._id), q.eq('friendId', user1.supabaseId ?? user1._id))
-      ))
-      .take(1)
-
-    return friendResults.length > 0 && friendResults[0].status === 'accepted'
+    const rows = await loadFriendshipsFor(ctx, key1)
+    return rows.some(
+      row =>
+        row.status === 'accepted' &&
+        ((row.userId === key1 && row.friendId === key2) ||
+          (row.userId === key2 && row.friendId === key1))
+    )
   },
 })
 
 /**
- * Check if a user is following another entity
+ * Check if a user is following another entity.
  */
 export const checkFollowing = query({
   args: { followerId: v.string(), targetId: v.string(), entityType: v.string() },
   handler: async (ctx, args) => {
-    const followerResults = await ctx.db
-      .query('users')
-      .filter(q => q.or(q.eq('supabaseId', args.followerId), q.eq('_id', args.followerId)))
-      .take(1)
-    const follower = followerResults[0]
-    if (!follower) return false
+    const followerKey = await resolveUserKey(ctx, args.followerId)
+    if (!followerKey) return false
 
-    let targetResults
-    if (args.entityType === 'user') {
-      targetResults = await ctx.db
-        .query('users')
-        .filter(q => q.or(q.eq('supabaseId', args.targetId), q.eq('_id', args.targetId)))
-        .take(1)
-    } else if (args.entityType === 'author') {
-      targetResults = await ctx.db
-        .query('authors')
-        .filter(q => q.or(q.eq('supabaseId', args.targetId), q.eq('_id', args.targetId)))
-        .take(1)
-    } else if (args.entityType === 'book') {
-      targetResults = await ctx.db
-        .query('books')
-        .filter(q => q.or(q.eq('supabaseId', args.targetId), q.eq('_id', args.targetId)))
-        .take(1)
-    } else if (args.entityType === 'group') {
-      targetResults = await ctx.db
-        .query('groups')
-        .filter(q => q.or(q.eq('supabaseId', args.targetId), q.eq('_id', args.targetId)))
-        .take(1)
-    }
+    const table =
+      args.entityType === 'user'
+        ? 'users'
+        : args.entityType === 'author'
+          ? 'authors'
+          : args.entityType === 'book'
+            ? 'books'
+            : args.entityType === 'group'
+              ? 'groups'
+              : args.entityType === 'publisher'
+                ? 'publishers'
+                : null
+    if (!table) return false
 
-    const target = targetResults?.[0]
+    const target =
+      (await ctx.db
+        .query(table as 'users')
+        .filter(q => q.eq('supabaseId', args.targetId))
+        .first()) ??
+      (await ctx.db
+        .query(table as 'users')
+        .filter(q => q.eq('_id', args.targetId))
+        .first())
     if (!target) return false
 
-    const followResults = await ctx.db
-      .query('follows')
-      .filter(q => q.and(q.eq('followerId', follower.supabaseId ?? follower._id), q.eq('followingId', target.supabaseId ?? target._id)))
-      .take(1)
+    const targetKey = (target.supabaseId as string | null) ?? target._id
 
-    return followResults.length > 0
+    const follow = await ctx.db
+      .query('follows')
+      .filter(q => q.and(q.eq('followerId', followerKey), q.eq('followingId', targetKey)))
+      .first()
+
+    return follow !== null
   },
 })
 
 /**
- * Get friends list for a user
+ * Get the accepted friends of a user, with the stats the profile UI renders.
  */
 export const getFriends = query({
   args: { userId: v.string(), page: v.optional(v.number()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const userResults = await ctx.db
-      .query('users')
-      .filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId)))
-      .take(1)
-    const user = userResults[0]
-    if (!user) return { friends: [], count: 0 }
+    const userKey = await resolveUserKey(ctx, args.userId)
+    if (!userKey) return { friends: [], count: 0 }
 
-    const friendResults = await ctx.db
-      .query('userFriends')
-      .filter(q => q.or(q.eq('userId', user.supabaseId ?? user._id), q.eq('friendId', user.supabaseId ?? user._id)))
-      .take(500)
+    const rows = await loadFriendshipsFor(ctx, userKey)
+    const accepted = rows.filter(row => row.status === 'accepted')
+    if (accepted.length === 0) return { friends: [], count: 0 }
 
-    const friendIds = new Set<string>()
-    friendResults.forEach(f => {
-      if (f.status !== 'accepted') return
-      if (f.userId === user._id) friendIds.add(f.friendId)
-      if (f.friendId === user._id) friendIds.add(f.userId)
-    })
+    const userMap = await loadUserMap(ctx)
 
-    if (friendIds.size === 0) return { friends: [], count: 0 }
-
-    const allUsers = await ctx.db.query('users').take(1000)
-    const userMap = new Map<string, any>()
-    for (const u of allUsers) {
-      if (u.supabaseId) userMap.set(u.supabaseId, u)
-      if (u._id) userMap.set(u._id, u)
-    }
-
-    const friendsList = Array.from(friendIds).map(id => {
-      const u = userMap.get(id)
-      return u ? { id: u.supabaseId ?? u._id, name: u.name, email: u.email } : null
-    }).filter(Boolean)
+    const friends = accepted
+      .map(row => {
+        const otherId = otherParty(row, userKey)
+        const user = userMap.get(otherId)
+        if (!user) return null
+        return {
+          id: row._id,
+          friend: {
+            id: (user.supabaseId as string | null) ?? user._id,
+            name: user.name ?? user.email ?? 'Unknown User',
+            email: user.email ?? '',
+            permalink: user.permalink ?? null,
+            avatar_url: user.avatar_url ?? null,
+          },
+          friendshipDate: row.respondedAt,
+          mutualFriendsCount: 0,
+          followersCount: 0,
+          friendsCount: 0,
+          booksReadCount: 0,
+        }
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      .sort((a, b) => (b.friendshipDate ?? 0) - (a.friendshipDate ?? 0))
 
     const page = args.page ?? 1
     const limit = args.limit ?? 50
     const offset = (page - 1) * limit
 
     return {
-      friends: friendsList.slice(offset, offset + limit),
-      count: friendsList.length,
+      friends: friends.slice(offset, offset + limit),
+      count: friends.length,
     }
   },
 })
 
 /**
- * Get mutual friends between two users
+ * Count the friends two users have in common.
  */
 export const getMutualFriendsCount = query({
   args: { userId1: v.string(), userId2: v.string() },
   handler: async (ctx, args) => {
-    const [user1Results, user2Results] = await Promise.all([
-      ctx.db.query('users').filter(q => q.or(q.eq('supabaseId', args.userId1), q.eq('_id', args.userId1))).take(1),
-      ctx.db.query('users').filter(q => q.or(q.eq('supabaseId', args.userId2), q.eq('_id', args.userId2))).take(1),
+    const [key1, key2] = await Promise.all([
+      resolveUserKey(ctx, args.userId1),
+      resolveUserKey(ctx, args.userId2),
     ])
-    const user1 = user1Results[0]
-    const user2 = user2Results[0]
-    if (!user1 || !user2) return { count: 0 }
+    if (!key1 || !key2) return { count: 0 }
 
-    const [friends1Results, friends2Results] = await Promise.all([
-      ctx.db.query('userFriends').filter(q => q.or(q.eq('userId', user1.supabaseId ?? user1._id), q.eq('friendId', user1.supabaseId ?? user1._id))).take(500),
-      ctx.db.query('userFriends').filter(q => q.or(q.eq('userId', user2.supabaseId ?? user2._id), q.eq('friendId', user2.supabaseId ?? user2._id))).take(500),
+    const [rows1, rows2] = await Promise.all([
+      loadFriendshipsFor(ctx, key1),
+      loadFriendshipsFor(ctx, key2),
     ])
 
-    const friends1 = new Set(friends1Results
-      .filter(f => f.status === 'accepted')
-      .map(f => f.userId === (user1.supabaseId ?? user1._id) ? f.friendId : f.userId))
-    const friends2 = new Set(friends2Results
-      .filter(f => f.status === 'accepted')
-      .map(f => f.userId === user2._id ? f.friendId : f.userId))
+    const friendsOf = (rows: typeof rows1, key: string) =>
+      new Set(rows.filter(r => r.status === 'accepted').map(r => otherParty(r, key)))
+
+    const set1 = friendsOf(rows1, key1)
+    const set2 = friendsOf(rows2, key2)
 
     let mutual = 0
-    for (const id of friends1) {
-      if (friends2.has(id)) mutual++
+    for (const id of set1) {
+      if (set2.has(id)) mutual++
     }
-
     return { count: mutual }
   },
 })
 
 /**
- * Get pending friend requests for the current user (requests received).
+ * Friend requests received by a user and still awaiting a response.
  */
 export const getPendingFriends = query({
   args: { userId: v.string(), page: v.optional(v.number()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const userResults = await ctx.db
-      .query('users')
-      .filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId)))
-      .take(1)
-    const user = userResults[0]
-    if (!user) return { requests: [], count: 0 }
+    const userKey = await resolveUserKey(ctx, args.userId)
+    if (!userKey) return { requests: [], count: 0 }
 
-    const key = user.supabaseId ?? user._id
+    const rows = await loadFriendshipsFor(ctx, userKey)
+    const pending = rows.filter(row => row.status === 'pending' && row.friendId === userKey)
+    if (pending.length === 0) return { requests: [], count: 0 }
 
-    const all = await ctx.db
-      .query('userFriends')
-      .filter(q => q.and(q.eq('friendId', key), q.eq('status', 'pending')))
-      .take(500)
+    const userMap = await loadUserMap(ctx)
 
-    const requesterIds = all.map(r => r.userId)
-
-    const allUsers = await ctx.db.query('users').take(1000)
-    const userMap = new Map<string, any>()
-    for (const u of allUsers) {
-      if (u.supabaseId) userMap.set(u.supabaseId, u)
-      if (u._id) userMap.set(u._id, u)
-    }
-
-    const requests = all.map(r => {
-      const u = userMap.get(r.userId)
-      return u ? { id: u.supabaseId ?? u._id, name: u.name, email: u.email, requestedAt: r.requestedAt } : null
-    }).filter(Boolean)
+    const requests = pending
+      .map(row => {
+        const user = userMap.get(row.userId)
+        if (!user) return null
+        return {
+          id: (user.supabaseId as string | null) ?? user._id,
+          name: user.name ?? user.email ?? 'Unknown User',
+          email: user.email ?? '',
+          permalink: user.permalink ?? null,
+          avatar_url: user.avatar_url ?? null,
+          requestedAt: row.requestedAt,
+        }
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 
     const page = args.page ?? 1
     const limit = args.limit ?? 50
@@ -206,38 +197,34 @@ export const getPendingFriends = query({
 })
 
 /**
- * Get pending friend requests sent by the current user.
+ * Friend requests a user has sent that are still awaiting a response.
  */
 export const getSentFriendRequests = query({
   args: { userId: v.string(), page: v.optional(v.number()), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const userResults = await ctx.db
-      .query('users')
-      .filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId)))
-      .take(1)
-    const user = userResults[0]
-    if (!user) return { requests: [], count: 0 }
+    const userKey = await resolveUserKey(ctx, args.userId)
+    if (!userKey) return { requests: [], count: 0 }
 
-    const key = user.supabaseId ?? user._id
+    const rows = await loadFriendshipsFor(ctx, userKey)
+    const pending = rows.filter(row => row.status === 'pending' && row.userId === userKey)
+    if (pending.length === 0) return { requests: [], count: 0 }
 
-    const all = await ctx.db
-      .query('userFriends')
-      .filter(q => q.and(q.eq('userId', key), q.eq('status', 'pending')))
-      .take(500)
+    const userMap = await loadUserMap(ctx)
 
-    const targetIds = all.map(r => r.friendId)
-
-    const allUsers = await ctx.db.query('users').take(1000)
-    const userMap = new Map<string, any>()
-    for (const u of allUsers) {
-      if (u.supabaseId) userMap.set(u.supabaseId, u)
-      if (u._id) userMap.set(u._id, u)
-    }
-
-    const requests = all.map(r => {
-      const u = userMap.get(r.friendId)
-      return u ? { id: u.supabaseId ?? u._id, name: u.name, email: u.email, requestedAt: r.requestedAt } : null
-    }).filter(Boolean)
+    const requests = pending
+      .map(row => {
+        const user = userMap.get(row.friendId)
+        if (!user) return null
+        return {
+          id: (user.supabaseId as string | null) ?? user._id,
+          name: user.name ?? user.email ?? 'Unknown User',
+          email: user.email ?? '',
+          permalink: user.permalink ?? null,
+          avatar_url: user.avatar_url ?? null,
+          requestedAt: row.requestedAt,
+        }
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 
     const page = args.page ?? 1
     const limit = args.limit ?? 50

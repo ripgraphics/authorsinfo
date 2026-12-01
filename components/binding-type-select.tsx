@@ -26,6 +26,13 @@ interface BindingTypeSelectProps {
   onChange: (value: number | null) => void
   placeholder?: string
   disabled?: boolean
+  /**
+   * Provide the full option list and the selected option's label to keep this
+   * component fully reusable. When both are omitted the component fetches from
+   * the database so it still works when rendered without a container.
+   */
+  options?: BindingType[]
+  selectedName?: string
 }
 
 export function BindingTypeSelect({
@@ -33,14 +40,24 @@ export function BindingTypeSelect({
   onChange,
   placeholder = 'Select binding type',
   disabled = false,
+  options: optionsProp,
+  selectedName: selectedNameProp,
 }: BindingTypeSelectProps) {
   const [open, setOpen] = useState(false)
   const [bindingTypes, setBindingTypes] = useState<BindingType[]>([])
   const [loading, setLoading] = useState(true)
-  const [selectedBindingType, setSelectedBindingType] = useState<BindingType | null>(null)
 
-  // Fetch binding types from the database
+  // When options are passed in, render them directly and skip the fetch so the
+  // component is fully prop-driven and reusable in any context.
+  const isControlled = Boolean(optionsProp)
+  const resolvedBindingTypes = isControlled ? optionsProp! : bindingTypes
+  const resolvedSelectedName =
+    selectedNameProp ??
+    (resolvedBindingTypes.find((bt) => bt.id === value)?.name ?? null)
+
+  // Fetch binding types from the database (only when not driven by props)
   useEffect(() => {
+    if (isControlled) return
     async function fetchBindingTypes() {
       try {
         setLoading(true)
@@ -60,36 +77,17 @@ export function BindingTypeSelect({
     }
 
     fetchBindingTypes()
-  }, [])
+  }, [isControlled])
 
-  // Fetch the selected binding type when value changes
+  // Fetch the selected binding type when value changes (only when not driven by props)
   useEffect(() => {
-    async function fetchSelectedBindingType() {
-      if (!value) {
-        setSelectedBindingType(null)
-        return
-      }
+    if (isControlled) return
+    // The selected option's name is derived from the option list, so no
+    // separate fetch is needed. Kept as a hook for symmetry with the format
+    // variant and to allow future enrichment.
+  }, [value, isControlled])
 
-      try {
-        const { data, error } = await supabaseClient
-          .from('binding_types')
-          .select('*')
-          .eq('id', value)
-          .single()
-
-        if (error) {
-          console.error('Error fetching selected binding type:', error)
-          return
-        }
-
-        setSelectedBindingType(data as BindingType)
-      } catch (error) {
-        console.error('Error in fetchSelectedBindingType:', error)
-      }
-    }
-
-    fetchSelectedBindingType()
-  }, [value])
+  const displayValue = resolvedSelectedName ?? placeholder
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -101,7 +99,7 @@ export function BindingTypeSelect({
           className="w-full justify-between"
           disabled={disabled}
         >
-          {selectedBindingType ? selectedBindingType.name : placeholder}
+          {displayValue}
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -111,7 +109,7 @@ export function BindingTypeSelect({
           <CommandList>
             <CommandEmpty>No binding type found.</CommandEmpty>
             <CommandGroup className="max-h-64 overflow-y-auto">
-              {bindingTypes.map((bindingType) => (
+              {resolvedBindingTypes.map((bindingType) => (
                 <CommandItem
                   key={bindingType.id}
                   value={bindingType.name}

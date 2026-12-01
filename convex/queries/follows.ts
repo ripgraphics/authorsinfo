@@ -195,6 +195,9 @@ export const listFollowersRich = query({
       if (idSet.has(k)) followersCountMap.set(k, (followersCountMap.get(k) ?? 0) + 1)
     }
 
+    // Resolve avatar URLs from the images table
+    const avatarUrlMap = await resolveAvatarUrls(ctx, followerIds)
+
     const followers: ConvexFollowerEntry[] = paged.map(row => {
       const uid = (row.followerId as string) ?? ''
       const u = userBySupabaseId.get(uid)
@@ -202,9 +205,8 @@ export const listFollowersRich = query({
         id: uid,
         name: u?.name ?? 'Unknown User',
         email: u?.email ?? 'unknown@email.com',
-        // `permalink` was not part of the imported users data.
         permalink: (u as { permalink?: string | null } | null)?.permalink ?? null,
-        avatar_url: null,
+        avatar_url: avatarUrlMap.get(uid) ?? null,
         followers_count: followersCountMap.get(uid) ?? 0,
         friends_count: 0,
         books_read_count: 0,
@@ -307,4 +309,29 @@ export const getFollowTargetTypeByName = query({
     }
   },
 })
+
+/**
+ * Resolve a list of user IDs to their avatar URLs from the `images` table.
+ * Avatars are stored with metadata.entity_type === 'user' and
+ * metadata.image_type === 'avatar', keyed by metadata.entity_id.
+ */
+async function resolveAvatarUrls(
+  ctx: any,
+  userIds: string[]
+): Promise<Map<string, string | null>> {
+  const urlMap = new Map<string, string | null>()
+  if (userIds.length === 0) return urlMap
+
+  // Batch-fetch all images once and filter in-memory for efficiency.
+  const allImages = await ctx.db.query('images').collect()
+  for (const img of allImages) {
+    const meta = (img.metadata && typeof img.metadata === 'object') ? img.metadata : {}
+    if (meta.entity_type !== 'user' || meta.image_type !== 'avatar') continue
+    const entityId = meta.entity_id as string | null | undefined
+    if (!entityId) continue
+    // Store only the URL; pick the newest image per entity by keeping the last one seen.
+    urlMap.set(entityId, img.url ?? null)
+  }
+  return urlMap
+}
 

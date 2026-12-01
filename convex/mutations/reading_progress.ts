@@ -23,7 +23,7 @@ export const getUserReadingProgress = mutation({
     const supabaseUserId = ((user as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
 
     const progress = await ctx.db
-      .query('readingProgress')
+      .query('reading_progress')
       .filter(q => q.and(q.eq('bookId', args.bookId), q.eq('userId', supabaseUserId)))
       .first()
 
@@ -57,7 +57,7 @@ export const updateReadingProgress = mutation({
     const supabaseUserId = ((user as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
 
     const existing = await ctx.db
-      .query('readingProgress')
+      .query('reading_progress')
       .filter(q => q.and(q.eq('bookId', args.bookId), q.eq('userId', supabaseUserId)))
       .first()
 
@@ -88,7 +88,7 @@ export const updateReadingProgress = mutation({
     if (existing) {
       result = await ctx.db.patch(existing._id, updateData)
     } else {
-      result = await ctx.db.insert('readingProgress', {
+      result = await ctx.db.insert('reading_progress', {
         bookId: args.bookId,
         userId: supabaseUserId,
         status: args.status ?? 'not_started',
@@ -127,7 +127,7 @@ export const deleteReadingProgress = mutation({
     const supabaseUserId = ((user as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
 
     const existing = await ctx.db
-      .query('readingProgress')
+      .query('reading_progress')
       .filter(q => q.and(q.eq('bookId', args.bookId), q.eq('userId', supabaseUserId)))
       .first()
 

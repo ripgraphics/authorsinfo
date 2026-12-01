@@ -4,9 +4,9 @@ import { createClient } from '@/lib/supabase/server';
 import type { CohortRetentionView, UserChurnRisk, UserSegment, EngagementHeatmap, TrendingTopic } from '@/types/analytics';
 
 interface PageProps {
-  params: {
+  params: Promise<{
     tab: 'cohorts' | 'churn' | 'segments' | 'engagement';
-  };
+  }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -17,9 +17,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     engagement: 'Engagement Analytics',
   };
 
+  const tab = (await params).tab;
+
   return {
-    title: `Analytics - ${tabLabels[params.tab] || 'Dashboard'}`,
-    description: `View detailed ${tabLabels[params.tab] || 'analytics'} and insights`,
+    title: `Analytics - ${tabLabels[tab] || 'Dashboard'}`,
+    description: `View detailed ${tabLabels[tab] || 'analytics'} and insights`,
   };
 }
 
@@ -77,7 +79,7 @@ async function getAnalyticsData() {
 export default async function AnalyticsTabPage({ params }: PageProps) {
   const { cohorts, churnUsers, segments, engagementData, trendingTopics } = await getAnalyticsData();
 
-  const isValidTab = ['cohorts', 'churn', 'segments', 'engagement'].includes(params.tab);
+  const isValidTab = ['cohorts', 'churn', 'segments', 'engagement'].includes((await params).tab);
 
   if (!isValidTab) {
     return (
@@ -99,7 +101,7 @@ export default async function AnalyticsTabPage({ params }: PageProps) {
   return (
     <main className="min-h-screen bg-slate-950">
       <AnalyticsDashboardClient
-        initialTab={params.tab}
+        initialTab={(await params).tab}
         cohorts={cohorts}
         churnUsers={churnUsers}
         segments={segments}

@@ -9,13 +9,13 @@ import { notFound } from 'next/navigation'
 import { TagContentFeed } from '@/components/tags/tag-content-feed'
 
 interface TagPageProps {
-  params: {
+  params: Promise<{
     slug: string
-  }
-  searchParams: {
+  }>
+  searchParams: Promise<{
     type?: string
     context?: string
-  }
+  }>
 }
 
 export async function generateMetadata({ params }: TagPageProps): Promise<Metadata> {
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: TagPageProps): Promise<Metada
   const { data: tag } = await supabase
     .from('tags')
     .select('name, type, metadata')
-    .eq('slug', params.slug)
+    .eq('slug', (await params).slug)
     .eq('status', 'active')
     .is('deleted_at', null)
     .single()
@@ -46,7 +46,7 @@ export default async function TagPage({ params, searchParams }: TagPageProps) {
   const { data: tag, error } = await supabase
     .from('tags')
     .select('*')
-    .eq('slug', params.slug)
+    .eq('slug', (await params).slug)
     .eq('status', 'active')
     .is('deleted_at', null)
     .single()
@@ -71,8 +71,8 @@ export default async function TagPage({ params, searchParams }: TagPageProps) {
     .order('created_at', { ascending: false })
     .limit(50)
 
-  if (searchParams.context) {
-    taggingsQuery = taggingsQuery.eq('context', searchParams.context)
+  if ((await searchParams).context) {
+    taggingsQuery = taggingsQuery.eq('context', (await searchParams).context)
   }
 
   const { data: taggings } = await taggingsQuery

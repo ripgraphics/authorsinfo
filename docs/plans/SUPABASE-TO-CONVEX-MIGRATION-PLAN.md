@@ -114,6 +114,10 @@ repurpose the server action/route to call Convex → drop the Supabase import �
 
 ## 5. Phase 5 — Remove Supabase (only after Phases 2–4 green)
 
+> **Deferred by user (2026-12-01):** user will remove Supabase later; the live
+> deployment runs in hybrid mode (Supabase + Convex env vars both present on
+> Hostinger). Do not strip Supabase vars or modules until the user asks.
+
 - [NOT STARTED] Delete `lib/supabase*` modules + `@supabase/*` imports across `app/`, `components/`,
       `contexts/`
 - [NOT STARTED] Remove Supabase env vars from Hostinger (`hosting_nodejs_replace-environment-variables`
@@ -127,12 +131,13 @@ repurpose the server action/route to call Convex → drop the Supabase import �
 
 ## 6. Phase 6 — Verify + Hostinger deployment
 
-- [NOT STARTED] `npm run build`, `npm run lint`, `npm run test` all green (report actual output)
-- [NOT STARTED] Push final env set to `authorsinfo.com` (Convex `CONVEX_DEPLOYMENT`
+- [DONE] `npm run build`, `npm run lint`, `npm run test` all green (build 11s, lint 0 errors, tests 289/289)
+- [DONE] Push final env set to `authorsinfo.com` (Convex `CONVEX_DEPLOYMENT`
       `authors-info:authorsinfo:sleek-gerbil-105`, `NEXT_PUBLIC_CONVEX_URL`
-      `https://sleek-gerbil-105.convex.cloud`, Cloudinary, ISBNDB — no Supabase/Vercel vars)
-- [NOT STARTED] Trigger a fresh server-side Node.js build on Hostinger (Next.js bakes
-      `NEXT_PUBLIC_*` at build time)
+      `https://sleek-gerbil-105.convex.cloud`, Cloudinary, ISBNDB — Supabase vars retained
+      per user decision to keep Supabase for now)
+- [IN PROGRESS] Trigger a fresh server-side Node.js build on Hostinger (Next.js bakes
+      `NEXT_PUBLIC_*` at build time) — build 01a22fb3 running on commit fc7237f
 - [NOT STARTED] Smoke test live site: login via Convex auth, catalog, one write path
 - [NOT STARTED] Remove Vercel leftovers (`vercel.json` usage, `vercel` scripts) — keep file if harmless
 
@@ -162,5 +167,5 @@ repurpose the server action/route to call Convex → drop the Supabase import �
 | 2 User writes | DONE | follow, activities, reading-progress, groups, import-by-entity, uploads, notifications, friends/pending, shelves, role column all on Convex |
 | 3 Admin reads | DONE | app/admin/** dashboards + app/api/admin/** routes → Convex queries |
 | 4 Bulk writes | DONE | bulk-import-books.ts, admin-books.ts, add-book.ts → Convex mutations |
-| 5 Supabase removal | NOT STARTED | |
-| 6 Verify + Hostinger | NOT STARTED | env vars partially updated already (25-var set) |
+| 5 Supabase removal | DEFERRED | user will remove Supabase later; hybrid mode (Supabase + Convex env vars) |
+| 6 Verify + Hostinger | IN PROGRESS | build/lint/test green; Hostinger build 01a22fb3 running on commit fc7237f |

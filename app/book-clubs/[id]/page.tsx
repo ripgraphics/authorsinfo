@@ -4,9 +4,9 @@ import { createClient } from '@/lib/supabase/server';
 import { BookClubDashboard } from '@/components/book-club-dashboard';
 
 interface PageProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { data: club } = await supabase
     .from('book_clubs')
     .select('name, description')
-    .eq('id', params.id)
+    .eq('id', (await params).id)
     .single();
 
   if (!club) {
@@ -45,7 +45,7 @@ export default async function BookClubPage({ params }: PageProps) {
       *,
       group:groups(name)
     `)
-    .eq('id', params.id)
+    .eq('id', (await params).id)
     .single();
 
   if (clubError || !club) {
@@ -59,7 +59,7 @@ export default async function BookClubPage({ params }: PageProps) {
       *,
       user:users(name, avatar_url)
     `)
-    .eq('book_club_id', params.id)
+    .eq('book_club_id', (await params).id)
     .eq('status', 'active')
     .order('joined_at', { ascending: true });
 
@@ -75,7 +75,7 @@ export default async function BookClubPage({ params }: PageProps) {
         author_name
       )
     `)
-    .eq('club_id', params.id)
+    .eq('club_id', (await params).id)
     .order('start_date', { ascending: false });
 
   // Check if user is a member and their role

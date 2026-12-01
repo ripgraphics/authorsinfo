@@ -122,7 +122,7 @@ export const getDiscussion = query({
   handler: async (ctx, args) => {
     const results = await ctx.db
       .query('discussions')
-      .filter(q => q.or(q.eq('supabaseId', args.id), q.eq('_id', args.id)))
+      .filter(q => q.or(q.eq(q.field('supabaseId'), args.id), q.eq(q.field('_id'), args.id)))
       .take(1)
     return results[0] ?? null
   },
@@ -136,7 +136,7 @@ export const getCommentsByDiscussion = query({
   handler: async (ctx, args) => {
     const discussionResults = await ctx.db
       .query('discussions')
-      .filter(q => q.or(q.eq('supabaseId', args.discussionId), q.eq('_id', args.discussionId)))
+      .filter(q => q.or(q.eq(q.field('supabaseId'), args.discussionId), q.eq(q.field('_id'), args.discussionId)))
       .take(1)
     const discussion = discussionResults[0]
     if (!discussion) return []
@@ -145,7 +145,7 @@ export const getCommentsByDiscussion = query({
     
     const comments = await ctx.db
       .query('comments')
-      .filter(q => q.eq('discussionId', discussionSupabaseId))
+      .filter(q => q.eq(q.field('discussionId'), discussionSupabaseId))
       .take(500)
     
     // Sort by createdAt ascending (oldest first)

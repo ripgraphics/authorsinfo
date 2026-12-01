@@ -24,7 +24,7 @@ export const getUserReadingProgress = mutation({
 
     const progress = await ctx.db
       .query('reading_progress')
-      .filter(q => q.and(q.eq('bookId', args.bookId), q.eq('userId', supabaseUserId)))
+      .filter(q => q.and(q.eq(q.field('bookId'), args.bookId), q.eq(q.field('userId'), supabaseUserId)))
       .first()
 
     return { progress: progress ?? null }
@@ -58,7 +58,7 @@ export const updateReadingProgress = mutation({
 
     const existing = await ctx.db
       .query('reading_progress')
-      .filter(q => q.and(q.eq('bookId', args.bookId), q.eq('userId', supabaseUserId)))
+      .filter(q => q.and(q.eq(q.field('bookId'), args.bookId), q.eq(q.field('userId'), supabaseUserId)))
       .first()
 
     const now = new Date().toISOString()
@@ -128,7 +128,7 @@ export const deleteReadingProgress = mutation({
 
     const existing = await ctx.db
       .query('reading_progress')
-      .filter(q => q.and(q.eq('bookId', args.bookId), q.eq('userId', supabaseUserId)))
+      .filter(q => q.and(q.eq(q.field('bookId'), args.bookId), q.eq(q.field('userId'), supabaseUserId)))
       .first()
 
     if (existing) {

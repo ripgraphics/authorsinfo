@@ -11,7 +11,7 @@ export const listShelves = query({
   handler: async (ctx, args) => {
     const userResults = await ctx.db
       .query('users')
-      .filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId)))
+      .filter(q => q.or(q.eq(q.field('supabaseId'), args.userId), q.eq(q.field('_id'), args.userId)))
       .take(1)
     const user = userResults[0]
     if (!user) return { shelves: [], count: 0 }
@@ -20,7 +20,7 @@ export const listShelves = query({
 
     const all = await ctx.db
       .query('custom_shelves' as any)
-      .filter(q => q.eq('user_id', key))
+      .filter(q => q.eq(q.field('user_id'), key))
       .collect()
 
     const shelves = all.map((s: any) => ({
@@ -57,7 +57,7 @@ export const getShelfById = query({
 
     const shelfBooks = await ctx.db
       .query('shelf_books' as any)
-      .filter(q => q.eq('shelf_id', args.shelfId))
+      .filter(q => q.eq(q.field('shelf_id'), args.shelfId))
       .collect()
 
     const bookIds = shelfBooks.map((sb: any) => sb.book_id)

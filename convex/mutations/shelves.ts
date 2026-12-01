@@ -36,7 +36,7 @@ export const createShelf = mutation({
     // Get next display order
     const allShelves = await ctx.db
       .query('custom_shelves' as any)
-      .filter(q => q.eq('user_id', supabaseUserId))
+      .filter(q => q.eq(q.field('user_id'), supabaseUserId))
       .collect()
     const maxOrder = allShelves.reduce(
       (max, s) => Math.max(max, (s as { display_order?: number }).display_order ?? -1),
@@ -132,7 +132,7 @@ export const deleteShelf = mutation({
     // Remove all shelf books first
     const shelfBooks = await ctx.db
       .query('shelf_books' as any)
-      .filter(q => q.eq('shelf_id', args.shelfId))
+      .filter(q => q.eq(q.field('shelf_id'), args.shelfId))
       .collect()
     for (const sb of shelfBooks) {
       await ctx.db.delete(sb._id)
@@ -176,7 +176,7 @@ export const addBookToShelf = mutation({
     // Check if book already on shelf
     const existing = await ctx.db
       .query('shelf_books' as any)
-      .filter(q => q.and(q.eq('shelf_id', args.shelfId), q.eq('book_id', args.bookId)))
+      .filter(q => q.and(q.eq(q.field('shelf_id'), args.shelfId), q.eq(q.field('book_id'), args.bookId)))
       .first()
     if (existing) {
       throw new Error('Book already on shelf')
@@ -185,7 +185,7 @@ export const addBookToShelf = mutation({
     // Get next display order
     const allBooks = await ctx.db
       .query('shelf_books' as any)
-      .filter(q => q.eq('shelf_id', args.shelfId))
+      .filter(q => q.eq(q.field('shelf_id'), args.shelfId))
       .collect()
     const maxOrder = allBooks.reduce(
       (max, sb) => Math.max(max, (sb as { display_order?: number }).display_order ?? -1),
@@ -236,7 +236,7 @@ export const removeBookFromShelf = mutation({
 
     const shelfBook = await ctx.db
       .query('shelf_books' as any)
-      .filter(q => q.and(q.eq('shelf_id', args.shelfId), q.eq('book_id', args.bookId)))
+      .filter(q => q.and(q.eq(q.field('shelf_id'), args.shelfId), q.eq(q.field('book_id'), args.bookId)))
       .first()
     if (!shelfBook) {
       throw new Error('Book not on shelf')
@@ -277,7 +277,7 @@ export const updateBookPosition = mutation({
 
     const shelfBook = await ctx.db
       .query('shelf_books' as any)
-      .filter(q => q.and(q.eq('shelf_id', args.shelfId), q.eq('book_id', args.bookId)))
+      .filter(q => q.and(q.eq(q.field('shelf_id'), args.shelfId), q.eq(q.field('book_id'), args.bookId)))
       .first()
     if (!shelfBook) {
       throw new Error('Book not on shelf')

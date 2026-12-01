@@ -1,5 +1,6 @@
 import { query } from '../_generated/server'
 import { v } from 'convex/values'
+import { resolveAvatarUrls } from '../shared/images'
 
 /**
  * Get follower information for an entity (author, book, user, group)
@@ -21,22 +22,22 @@ export const getFollowers = query({
     if (args.entityType === 'user') {
       entityResults = await ctx.db
         .query('users')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     } else if (args.entityType === 'author') {
       entityResults = await ctx.db
         .query('authors')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     } else if (args.entityType === 'book') {
       entityResults = await ctx.db
         .query('books')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     } else if (args.entityType === 'group') {
       entityResults = await ctx.db
         .query('groups')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     }
 
@@ -46,7 +47,7 @@ export const getFollowers = query({
     const entitySupabaseId = entity.supabaseId ?? entity._id
     const followResults = await ctx.db
       .query('follows')
-      .filter(q => q.eq('followingId', entitySupabaseId))
+      .filter(q => q.eq(q.field('followingId'), entitySupabaseId))
       .take(500)
 
     const total = followResults.length
@@ -69,22 +70,22 @@ export const getFollowersCount = query({
     if (args.entityType === 'user') {
       entityResults = await ctx.db
         .query('users')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     } else if (args.entityType === 'author') {
       entityResults = await ctx.db
         .query('authors')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     } else if (args.entityType === 'book') {
       entityResults = await ctx.db
         .query('books')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     } else if (args.entityType === 'group') {
       entityResults = await ctx.db
         .query('groups')
-        .filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId)))
+        .filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId)))
         .take(1)
     }
 
@@ -94,7 +95,7 @@ export const getFollowersCount = query({
     const entitySupabaseId = entity.supabaseId ?? entity._id
     const count = await ctx.db
       .query('follows')
-      .filter(q => q.eq('followingId', entitySupabaseId))
+      .filter(q => q.eq(q.field('followingId'), entitySupabaseId))
       .take(500)
       .then(r => r.length)
 
@@ -114,12 +115,12 @@ export const checkFollowStatus = query({
   handler: async (ctx, args) => {
     // Resolve both user and entity
     const [userResults, entityResults] = await Promise.all([
-      ctx.db.query('users').filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId))).take(1),
+      ctx.db.query('users').filter(q => q.or(q.eq(q.field('supabaseId'), args.userId), q.eq(q.field('_id'), args.userId))).take(1),
       (() => {
-        if (args.entityType === 'user') return ctx.db.query('users').filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId))).take(1)
-        if (args.entityType === 'author') return ctx.db.query('authors').filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId))).take(1)
-        if (args.entityType === 'book') return ctx.db.query('books').filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId))).take(1)
-        if (args.entityType === 'group') return ctx.db.query('groups').filter(q => q.or(q.eq('supabaseId', args.entityId), q.eq('_id', args.entityId))).take(1)
+        if (args.entityType === 'user') return ctx.db.query('users').filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId))).take(1)
+        if (args.entityType === 'author') return ctx.db.query('authors').filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId))).take(1)
+        if (args.entityType === 'book') return ctx.db.query('books').filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId))).take(1)
+        if (args.entityType === 'group') return ctx.db.query('groups').filter(q => q.or(q.eq(q.field('supabaseId'), args.entityId), q.eq(q.field('_id'), args.entityId))).take(1)
         return Promise.resolve([])
       })(),
     ])
@@ -132,7 +133,7 @@ export const checkFollowStatus = query({
     const entitySupabaseId = entity.supabaseId ?? entity._id
     const followResults = await ctx.db
       .query('follows')
-      .filter(q => q.and(q.eq('followerId', userSupabaseId), q.eq('followingId', entitySupabaseId)))
+      .filter(q => q.and(q.eq(q.field('followerId'), userSupabaseId), q.eq(q.field('followingId'), entitySupabaseId)))
       .take(1)
 
     return { isFollowing: followResults.length > 0 }
@@ -252,8 +253,8 @@ export const countMutualFriends = query({
       .filter(
         q =>
           q.and(
-            q.or(q.eq('userId', args.currentUserId), q.eq('friendId', args.currentUserId)),
-            q.or(q.eq('status', 'accepted'))
+            q.or(q.eq(q.field('userId'), args.currentUserId), q.eq(q.field('friendId'), args.currentUserId)),
+            q.or(q.eq(q.field('status'), 'accepted'))
           )
       )
       .collect()
@@ -299,7 +300,7 @@ export const getFollowTargetTypeByName = query({
   handler: async (ctx, args) => {
     const row = await ctx.db
       .query('followTargetTypes')
-      .filter(q => q.eq('name', args.name))
+      .filter(q => q.eq(q.field('name'), args.name))
       .first()
     if (!row) return null
     return {
@@ -310,28 +311,4 @@ export const getFollowTargetTypeByName = query({
   },
 })
 
-/**
- * Resolve a list of user IDs to their avatar URLs from the `images` table.
- * Avatars are stored with metadata.entity_type === 'user' and
- * metadata.image_type === 'avatar', keyed by metadata.entity_id.
- */
-async function resolveAvatarUrls(
-  ctx: any,
-  userIds: string[]
-): Promise<Map<string, string | null>> {
-  const urlMap = new Map<string, string | null>()
-  if (userIds.length === 0) return urlMap
-
-  // Batch-fetch all images once and filter in-memory for efficiency.
-  const allImages = await ctx.db.query('images').collect()
-  for (const img of allImages) {
-    const meta = (img.metadata && typeof img.metadata === 'object') ? img.metadata : {}
-    if (meta.entity_type !== 'user' || meta.image_type !== 'avatar') continue
-    const entityId = meta.entity_id as string | null | undefined
-    if (!entityId) continue
-    // Store only the URL; pick the newest image per entity by keeping the last one seen.
-    urlMap.set(entityId, img.url ?? null)
-  }
-  return urlMap
-}
 

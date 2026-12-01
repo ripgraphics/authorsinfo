@@ -75,7 +75,7 @@ export const addAlbumImage = mutation({
     if (displayOrder === undefined) {
       const maxOrder = await ctx.db
         .query('album_images')
-        .filter(q => q.eq('albumId', args.albumId))
+        .filter(q => q.eq(q.field('albumId'), args.albumId))
         .collect()
       displayOrder = maxOrder.length
     }

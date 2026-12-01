@@ -52,13 +52,13 @@ export function normalizeFriendship(row: Record<string, any>): FriendshipRow {
 export async function resolveUserKey(ctx: AnyCtx, incomingId: string): Promise<string | null> {
   const bySupabaseId = await ctx.db
     .query('users')
-    .filter(q => q.eq('supabaseId', incomingId))
+    .filter(q => q.eq(q.field('supabaseId'), incomingId))
     .first()
   if (bySupabaseId) return (bySupabaseId.supabaseId as string) ?? bySupabaseId._id
 
   const byConvexId = await ctx.db
     .query('users')
-    .filter(q => q.eq('_id', incomingId))
+    .filter(q => q.eq(q.field('_id'), incomingId))
     .first()
   if (byConvexId) return (byConvexId.supabaseId as string) ?? byConvexId._id
 
@@ -73,11 +73,11 @@ export async function loadFriendshipsFor(
   const [asUser, asFriend] = await Promise.all([
     ctx.db
       .query('friends')
-      .filter(q => q.eq('user_id', userKey))
+      .filter(q => q.eq(q.field('user_id'), userKey))
       .take(500),
     ctx.db
       .query('friends')
-      .filter(q => q.eq('friend_id', userKey))
+      .filter(q => q.eq(q.field('friend_id'), userKey))
       .take(500),
   ])
 

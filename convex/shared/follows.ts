@@ -35,14 +35,14 @@ export async function resolveEntityKey(
     // Match by supabaseId (legacy UUID callers) — requires by_supabase_id index.
     entity = (await ctx.db
       .query(table as 'users')
-      .filter(q => q.eq('supabaseId', incomingId))
+      .filter(q => q.eq(q.field('supabaseId'), incomingId))
       .first()) as unknown as { _id: string; supabaseId?: string | null } | null
 
     // Fall back to Convex _id (new-style callers).
     if (!entity) {
       entity = (await ctx.db
         .query(table as 'users')
-        .filter(q => q.eq('_id', incomingId))
+        .filter(q => q.eq(q.field('_id'), incomingId))
         .first()) as unknown as { _id: string; supabaseId?: string | null } | null
     }
   } catch {

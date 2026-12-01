@@ -65,7 +65,7 @@ export const importBooksByEntity = mutation({
     for (const name of uniqueAuthorNames) {
       let author = await ctx.db
         .query('authors')
-        .filter(q => q.eq('name', name))
+        .filter(q => q.eq(q.field('name'), name))
         .first()
       let authorId: string
       if (!author) {
@@ -84,7 +84,7 @@ export const importBooksByEntity = mutation({
     for (const name of uniquePublisherNames) {
       let publisher = await ctx.db
         .query('publishers')
-        .filter(q => q.eq('name', name))
+        .filter(q => q.eq(q.field('name'), name))
         .first()
       let publisherId: string
       if (!publisher) {

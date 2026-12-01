@@ -55,11 +55,11 @@ export const checkFollowing = query({
     const target =
       (await ctx.db
         .query(table as 'users')
-        .filter(q => q.eq('supabaseId', args.targetId))
+        .filter(q => q.eq(q.field('supabaseId'), args.targetId))
         .first()) ??
       (await ctx.db
         .query(table as 'users')
-        .filter(q => q.eq('_id', args.targetId))
+        .filter(q => q.eq(q.field('_id'), args.targetId))
         .first())
     if (!target) return false
 
@@ -67,7 +67,7 @@ export const checkFollowing = query({
 
     const follow = await ctx.db
       .query('follows')
-      .filter(q => q.and(q.eq('followerId', followerKey), q.eq('followingId', targetKey)))
+      .filter(q => q.and(q.eq(q.field('followerId'), followerKey), q.eq(q.field('followingId'), targetKey)))
       .first()
 
     return follow !== null

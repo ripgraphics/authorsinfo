@@ -9,7 +9,7 @@ export const getGroup = query({
   handler: async (ctx, args) => {
     const results = await ctx.db
       .query('groups')
-      .filter(q => q.or(q.eq('supabaseId', args.id), q.eq('_id', args.id)))
+      .filter(q => q.or(q.eq(q.field('supabaseId'), args.id), q.eq(q.field('_id'), args.id)))
       .take(1)
     return results[0] ?? null
   },
@@ -23,7 +23,7 @@ export const getUserPrivacySettings = query({
   handler: async (ctx, args) => {
     const results = await ctx.db
       .query('userPrivacySettings')
-      .filter(q => q.eq('userId', args.userId))
+      .filter(q => q.eq(q.field('userId'), args.userId))
       .take(1)
     return results[0] ?? null
   },
@@ -38,14 +38,14 @@ export const getGroupMembers = query({
     // Resolve group to Convex _id
     const groupResults = await ctx.db
       .query('groups')
-      .filter(q => q.or(q.eq('supabaseId', args.groupId), q.eq('_id', args.groupId)))
+      .filter(q => q.or(q.eq(q.field('supabaseId'), args.groupId), q.eq(q.field('_id'), args.groupId)))
       .take(1)
     const group = groupResults[0]
     if (!group) return []
 
     const memberResults = await ctx.db
       .query('groupMembers')
-      .filter(q => q.and(q.eq('groupId', group.supabaseId ?? group._id), q.eq('status', 'active')))
+      .filter(q => q.and(q.eq(q.field('groupId'), group.supabaseId ?? group._id), q.eq(q.field('status'), 'active')))
       .take(500)
 
     const userIds = memberResults.map(m => m.userId)
@@ -53,12 +53,12 @@ export const getGroupMembers = query({
 
     const userResults = await ctx.db
       .query('users')
-      .filter(q => q.or(...userIds.map(id => q.eq('supabaseId', id))))
+      .filter(q => q.or(...userIds.map(id => q.eq(q.field('supabaseId'), id))))
       .take(500)
 
     const profileResults = await ctx.db
       .query('profiles')
-      .filter(q => q.or(...userIds.map(id => q.eq('userId', id))))
+      .filter(q => q.or(...userIds.map(id => q.eq(q.field('userId'), id))))
       .take(500)
 
     const userMap = new Map(userResults.map(u => [u.supabaseId, u]))
@@ -90,14 +90,14 @@ export const getGroupBooks = query({
   handler: async (ctx, args) => {
     const groupResults = await ctx.db
       .query('groups')
-      .filter(q => q.or(q.eq('supabaseId', args.groupId), q.eq('_id', args.groupId)))
+      .filter(q => q.or(q.eq(q.field('supabaseId'), args.groupId), q.eq(q.field('_id'), args.groupId)))
       .take(1)
     const group = groupResults[0]
     if (!group) return []
 
     const gbResults = await ctx.db
       .query('groupBooks')
-      .filter(q => q.eq('groupId', group.supabaseId ?? group._id))
+      .filter(q => q.eq(q.field('groupId'), group.supabaseId ?? group._id))
       .take(500)
 
     const bookIds = gbResults.map(gb => gb.bookId)
@@ -105,7 +105,7 @@ export const getGroupBooks = query({
 
     const bookResults = await ctx.db
       .query('books')
-      .filter(q => q.or(...bookIds.map(id => q.eq('_id', id))))
+      .filter(q => q.or(...bookIds.map(id => q.eq(q.field('_id'), id))))
       .take(500)
 
     return bookResults

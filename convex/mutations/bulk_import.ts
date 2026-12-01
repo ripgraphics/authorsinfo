@@ -66,7 +66,7 @@ export const bulkImportBooks = mutation({
     for (const name of uniqueAuthorNames) {
       let author = await ctx.db
         .query('authors')
-        .filter(q => q.eq('name', name))
+        .filter(q => q.eq(q.field('name'), name))
         .first()
       let authorId: string
       if (!author) {
@@ -84,7 +84,7 @@ export const bulkImportBooks = mutation({
     for (const name of uniquePublisherNames) {
       let publisher = await ctx.db
         .query('publishers')
-        .filter(q => q.eq('name', name))
+        .filter(q => q.eq(q.field('name'), name))
         .first()
       let publisherId: string
       if (!publisher) {
@@ -177,7 +177,7 @@ export const addBook = mutation({
     if (args.isbn) {
       const existing = await ctx.db
         .query('books')
-        .filter(q => q.eq('isbn10', args.isbn))
+        .filter(q => q.eq(q.field('isbn10'), args.isbn))
         .first()
       if (existing) {
         return { success: true, bookId: existing._id as unknown as string }
@@ -186,7 +186,7 @@ export const addBook = mutation({
     if (args.isbn13) {
       const existing = await ctx.db
         .query('books')
-        .filter(q => q.eq('isbn13', args.isbn13))
+        .filter(q => q.eq(q.field('isbn13'), args.isbn13))
         .first()
       if (existing) {
         return { success: true, bookId: existing._id as unknown as string }
@@ -199,7 +199,7 @@ export const addBook = mutation({
       for (const name of args.authors) {
         let author = await ctx.db
           .query('authors')
-          .filter(q => q.eq('name', name))
+          .filter(q => q.eq(q.field('name'), name))
           .first()
         let authorId: string
         if (!author) {
@@ -220,7 +220,7 @@ export const addBook = mutation({
     if (args.publisher) {
       let publisher = await ctx.db
         .query('publishers')
-        .filter(q => q.eq('name', args.publisher))
+        .filter(q => q.eq(q.field('name'), args.publisher))
         .first()
       if (!publisher) {
         publisherId = await ctx.db.insert('publishers', {

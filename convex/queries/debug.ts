@@ -22,7 +22,7 @@ export const debugUserResolve = query({
   handler: async (ctx, args) => {
     const user = await ctx.db
       .query('users')
-      .filter(q => q.eq('supabaseId', args.supabaseId))
+      .filter(q => q.eq(q.field('supabaseId'), args.supabaseId))
       .first();
     return user ? { found: true, _id: user._id, supabaseId: user.supabaseId } : null;
   },

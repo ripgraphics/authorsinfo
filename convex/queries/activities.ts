@@ -77,7 +77,7 @@ export const getUserFeedActivities = query({
 
     const posts = await ctx.db
       .query('posts')
-      .filter(q => q.eq('userId', args.userId))
+      .filter(q => q.eq(q.field('userId'), args.userId))
       .collect()
 
     const activities = posts
@@ -108,7 +108,7 @@ export const getPublicFeedActivities = query({
 
     const posts = await ctx.db
       .query('posts')
-      .filter(q => q.eq('visibility', 'public'))
+      .filter(q => q.eq(q.field('visibility'), 'public'))
       .collect()
 
     const activities = posts
@@ -133,12 +133,12 @@ export const getActivityEngagement = query({
   handler: async (ctx, args) => {
     const likes = await ctx.db
       .query('activityLikes')
-      .filter(q => q.eq('activityId', args.activityId))
+      .filter(q => q.eq(q.field('activityId'), args.activityId))
       .collect()
 
     const comments = await ctx.db
       .query('activityComments')
-      .filter(q => q.eq('activityId', args.activityId))
+      .filter(q => q.eq(q.field('activityId'), args.activityId))
       .collect()
 
     return {

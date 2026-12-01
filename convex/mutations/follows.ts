@@ -40,7 +40,7 @@ export const followEntity = mutation({
     const existing = await ctx.db
       .query('follows')
       .filter(
-        q => q.and(q.eq('followerId', followerId), q.eq('followingId', followingKey))
+        q => q.and(q.eq(q.field('followerId'), followerId), q.eq(q.field('followingId'), followingKey))
       )
       .first()
     if (existing) {
@@ -86,7 +86,7 @@ export const unfollowEntity = mutation({
     const existing = await ctx.db
       .query('follows')
       .filter(
-        q => q.and(q.eq('followerId', followerId), q.eq('followingId', followingKey))
+        q => q.and(q.eq(q.field('followerId'), followerId), q.eq(q.field('followingId'), followingKey))
       )
       .first()
     if (!existing) {
@@ -127,7 +127,7 @@ export const isFollowing = query({
     const existing = await ctx.db
       .query('follows')
       .filter(
-        q => q.and(q.eq('followerId', followerId), q.eq('followingId', followingKey))
+        q => q.and(q.eq(q.field('followerId'), followerId), q.eq(q.field('followingId'), followingKey))
       )
       .first()
 

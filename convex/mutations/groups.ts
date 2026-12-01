@@ -134,7 +134,7 @@ export const updateGroupMember = mutation({
 
     const member = await ctx.db
       .query('groupMembers')
-      .filter(q => q.and(q.eq('groupId', args.groupId), q.eq('userId', args.userId)))
+      .filter(q => q.and(q.eq(q.field('groupId'), args.groupId), q.eq(q.field('userId'), args.userId)))
       .first()
 
     if (!member) {
@@ -167,7 +167,7 @@ export const removeGroupMember = mutation({
 
     const member = await ctx.db
       .query('groupMembers')
-      .filter(q => q.and(q.eq('groupId', args.groupId), q.eq('userId', args.userId)))
+      .filter(q => q.and(q.eq(q.field('groupId'), args.groupId), q.eq(q.field('userId'), args.userId)))
       .first()
 
     if (member) {
@@ -421,7 +421,7 @@ export const joinGroup = mutation({
     // Check if already a member
     const existing = await ctx.db
       .query('groupMembers')
-      .filter(q => q.and(q.eq('groupId', args.groupId), q.eq('userId', supabaseUserId)))
+      .filter(q => q.and(q.eq(q.field('groupId'), args.groupId), q.eq(q.field('userId'), supabaseUserId)))
       .first()
 
     if (existing) {
@@ -461,7 +461,7 @@ export const leaveGroup = mutation({
 
     const member = await ctx.db
       .query('groupMembers')
-      .filter(q => q.and(q.eq('groupId', args.groupId), q.eq('userId', supabaseUserId)))
+      .filter(q => q.and(q.eq(q.field('groupId'), args.groupId), q.eq(q.field('userId'), supabaseUserId)))
       .first()
 
     if (member) {

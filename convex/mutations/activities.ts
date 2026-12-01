@@ -74,14 +74,14 @@ export const toggleActivityLike = mutation({
 
     const existing = await ctx.db
       .query('activityLikes')
-      .filter(q => q.and(q.eq('activityId', args.activityId), q.eq('userId', supabaseUserId)))
+      .filter(q => q.and(q.eq(q.field('activityId'), args.activityId), q.eq(q.field('userId'), supabaseUserId)))
       .first()
 
     if (existing) {
       await ctx.db.delete(existing._id)
       const count = await ctx.db
         .query('activityLikes')
-        .filter(q => q.eq('activityId', args.activityId))
+        .filter(q => q.eq(q.field('activityId'), args.activityId))
         .collect()
       return { success: true, result: { action: 'unliked', likeCount: count.length, isLiked: false } }
     }
@@ -93,7 +93,7 @@ export const toggleActivityLike = mutation({
     })
     const count = await ctx.db
       .query('activityLikes')
-      .filter(q => q.eq('activityId', args.activityId))
+      .filter(q => q.eq(q.field('activityId'), args.activityId))
       .collect()
     return { success: true, result: { action: 'liked', likeCount: count.length, isLiked: true } }
   },
@@ -133,7 +133,7 @@ export const addActivityComment = mutation({
 
     const count = await ctx.db
       .query('activityComments')
-      .filter(q => q.eq('activityId', args.activityId))
+      .filter(q => q.eq(q.field('activityId'), args.activityId))
       .collect()
 
     return { success: true, result: { commentId: 'new', commentCount: count.length } }

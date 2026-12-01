@@ -11,6 +11,7 @@
 import type * as actions_fetch_isbndb_book_details from "../actions/fetch_isbndb_book_details.js";
 import type * as actions_verifySupabaseJwt from "../actions/verifySupabaseJwt.js";
 import type * as auth from "../auth.js";
+import type * as clear_dev from "../clear_dev.js";
 import type * as mutations_activities from "../mutations/activities.js";
 import type * as mutations_authors from "../mutations/authors.js";
 import type * as mutations_backfill_user_roles from "../mutations/backfill_user_roles.js";
@@ -49,8 +50,10 @@ import type * as queries_readingProgress from "../queries/readingProgress.js";
 import type * as queries_reviews from "../queries/reviews.js";
 import type * as queries_shelves from "../queries/shelves.js";
 import type * as queries_users from "../queries/users.js";
+import type * as seed_dev from "../seed_dev.js";
 import type * as shared_follows from "../shared/follows.js";
 import type * as shared_friends from "../shared/friends.js";
+import type * as shared_images from "../shared/images.js";
 import type * as supabaseTables from "../supabaseTables.js";
 
 import type {
@@ -63,6 +66,7 @@ declare const fullApi: ApiFromModules<{
   "actions/fetch_isbndb_book_details": typeof actions_fetch_isbndb_book_details;
   "actions/verifySupabaseJwt": typeof actions_verifySupabaseJwt;
   auth: typeof auth;
+  clear_dev: typeof clear_dev;
   "mutations/activities": typeof mutations_activities;
   "mutations/authors": typeof mutations_authors;
   "mutations/backfill_user_roles": typeof mutations_backfill_user_roles;
@@ -101,8 +105,10 @@ declare const fullApi: ApiFromModules<{
   "queries/reviews": typeof queries_reviews;
   "queries/shelves": typeof queries_shelves;
   "queries/users": typeof queries_users;
+  seed_dev: typeof seed_dev;
   "shared/follows": typeof shared_follows;
   "shared/friends": typeof shared_friends;
+  "shared/images": typeof shared_images;
   supabaseTables: typeof supabaseTables;
 }>;
 

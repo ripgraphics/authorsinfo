@@ -6,23 +6,30 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Users } from 'lucide-react'
 import { usePathname } from 'next/navigation'
+import { useAuth } from '@/hooks/useAuth'
 
 export function FriendRequestsNavButton() {
+  const { user } = useAuth()
   const [pendingCount, setPendingCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const pathname = usePathname()
 
   useEffect(() => {
+    if (!user?.id) {
+      setIsLoading(false)
+      return
+    }
     fetchPendingCount()
 
     // Refresh count every 30 seconds
     const interval = setInterval(fetchPendingCount, 30000)
     return () => clearInterval(interval)
-  }, [])
+  }, [user?.id])
 
   const fetchPendingCount = async () => {
+    if (!user?.id) return
     try {
-      const response = await fetch('/api/friends/pending')
+      const response = await fetch(`/api/friends/pending?userId=${encodeURIComponent(user.id)}`)
       if (response.ok) {
         const data = await response.json()
         setPendingCount(data.requests?.length || 0)

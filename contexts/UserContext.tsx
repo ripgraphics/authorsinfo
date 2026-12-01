@@ -4,7 +4,6 @@ import React, { createContext, useContext, useEffect, useState, ReactNode } from
 import { useAuthToken } from '@convex-dev/auth/react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
-import { debounce } from '@/lib/request-utils'
 
 /** Shape expected by every consumer of UserContext — matches the legacy supabase.User shape. */
 interface UserWithRole {
@@ -30,39 +29,45 @@ const UserContext = createContext<UserContextType | undefined>(undefined)
 export function UserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserWithRole | null>(null)
   const [loading, setLoading] = useState(true)
-  const isInitialized = React.useRef(false)
 
-  // Debounced setUser to reduce state updates
-  const debouncedSetUser = React.useMemo(() => debounce(setUser, 100), [])
-
-  // Convex auth token state — null while loading, then a string or null.
+  // Convex auth token state:
+  //   undefined -> still loading
+  //   null      -> signed out
+  //   string    -> signed in
   const token = useAuthToken()
-  const isAuthenticated = token !== null
-  const authLoading = token === null && !isInitialized.current
+  const isTokenLoading = token === undefined
+  const isAuthenticated = typeof token === 'string'
 
-  // Fetch current user from Convex when authenticated.
-  // Only call useQuery when we have a token; otherwise skip entirely to avoid
-  // passing an undefined function reference during static generation.
-  const convexUser = isAuthenticated
-    ? useQuery(api.auth.getCurrentUser, {})
-    : undefined
+  // Fetch current user from Convex when authenticated. `useQuery` must be
+  // called unconditionally (rules of hooks); pass "skip" while signed out.
+  const convexUser = useQuery(
+    api.auth.getCurrentUser,
+    isAuthenticated ? {} : 'skip'
+  )
 
-  // Map Convex user → legacy shape.
+  // Map Convex user -> legacy shape.
   useEffect(() => {
-    if (!isInitialized.current && token !== null) {
-      isInitialized.current = true
-    }
-    if (token === null && !isInitialized.current) return // still loading
+    // Token still resolving — keep loading.
+    if (isTokenLoading) return
+
+    // Signed out.
     if (!isAuthenticated) {
-      if (isInitialized.current) {
-        debouncedSetUser(null)
-        setLoading(false)
-      }
+      setUser(null)
+      setLoading(false)
       return
     }
-    if (!convexUser) return // still loading
 
-    const mapped: UserWithRole = {
+    // Signed in but the user query has not resolved yet.
+    if (convexUser === undefined) return
+
+    // Signed in but no matching app user row.
+    if (convexUser === null) {
+      setUser(null)
+      setLoading(false)
+      return
+    }
+
+    setUser({
       id: convexUser.userId,
       userId: convexUser.userId,
       supabaseId: convexUser.supabaseId ?? null,
@@ -71,10 +76,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
       role: convexUser.role ?? 'user',
       permalink: convexUser.permalink ?? null,
       avatar_url: convexUser.avatar_url ?? null,
-    }
-    debouncedSetUser(mapped)
+    })
     setLoading(false)
-  }, [token, isAuthenticated, convexUser])
+  }, [isTokenLoading, isAuthenticated, convexUser])
 
   // Refresh user data (for manual refresh).
   const refreshUser = async () => {

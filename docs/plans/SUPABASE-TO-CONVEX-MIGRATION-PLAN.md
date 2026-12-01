@@ -136,8 +136,9 @@ repurpose the server action/route to call Convex → drop the Supabase import �
       `authors-info:authorsinfo:sleek-gerbil-105`, `NEXT_PUBLIC_CONVEX_URL`
       `https://sleek-gerbil-105.convex.cloud`, Cloudinary, ISBNDB — Supabase vars retained
       per user decision to keep Supabase for now)
-- [IN PROGRESS] Trigger a fresh server-side Node.js build on Hostinger (Next.js bakes
-      `NEXT_PUBLIC_*` at build time) — build 01a22fb3 running on commit fc7237f
+- [DONE] Trigger a fresh server-side Node.js build on Hostinger (Next.js bakes
+      `NEXT_PUBLIC_*` at build time) — build 01a23006 completed successfully on commit 006d501
+      using Node 22 LTS + webpack (--webpack flag to bypass server-side Turbopack panic)
 - [NOT STARTED] Smoke test live site: login via Convex auth, catalog, one write path
 - [NOT STARTED] Remove Vercel leftovers (`vercel.json` usage, `vercel` scripts) — keep file if harmless
 
@@ -151,6 +152,7 @@ repurpose the server action/route to call Convex → drop the Supabase import �
 | 2026-11-30 | Seed password ≠ `password123` | `password123` is blocklisted by the v2 common-password check; use `authorsinfo@2026` (verified passing) or user choice |
 | 2026-11-30 | Typed Convex tables → `v.any()` catch-alls | raw Supabase import rows fail strict validators (extra fields, nulls, string timestamps); keep indexes |
 | 2026-11-30 | Phase order: auth → user writes → admin reads → bulk → cleanup → deploy | deleting Supabase = auth is the hard gate; user-visible paths first |
+| 2026-12-01 | Hostinger build uses `next build --webpack` + Node 22 LTS | Turbopack's PostCSS worker panics on the Hostinger build host (`node process exited before we could connect`, exit 0) on both Node 24 and 22; webpack builds cleanly. Local Turbopack build still works. |
 
 ## Deferred / skip-for-later
 
@@ -168,4 +170,4 @@ repurpose the server action/route to call Convex → drop the Supabase import �
 | 3 Admin reads | DONE | app/admin/** dashboards + app/api/admin/** routes → Convex queries |
 | 4 Bulk writes | DONE | bulk-import-books.ts, admin-books.ts, add-book.ts → Convex mutations |
 | 5 Supabase removal | DEFERRED | user will remove Supabase later; hybrid mode (Supabase + Convex env vars) |
-| 6 Verify + Hostinger | IN PROGRESS | build/lint/test green; Hostinger build 01a22fb3 running on commit fc7237f |
+| 6 Verify + Hostinger | DONE | build/lint/test green; Hostinger build 01a23006 completed on commit 006d501 (Node 22 + webpack) |

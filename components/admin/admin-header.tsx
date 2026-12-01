@@ -16,8 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SearchModal } from '@/components/admin/search-modal'
 import { useTheme } from 'next-themes'
-import { createBrowserClient } from '@supabase/ssr'
-import type { Database } from '@/types/database'
+import { useAuthActions } from '@convex-dev/auth/react'
 import Link from 'next/link'
 import {
   DropdownMenu,
@@ -35,6 +34,7 @@ export function AdminHeader() {
   const [searchOpen, setSearchOpen] = useState(false)
   const { theme, setTheme } = useTheme()
   const { user, loading } = useAuth()
+  const { signOut } = useAuthActions()
   const currentUserName = (user as any)?.name || (user as any)?.user_metadata?.full_name || (user as any)?.email || 'User'
 
   return (
@@ -93,7 +93,7 @@ export function AdminHeader() {
                 <Link
                   href={getProfileUrlFromUser({
                     id: user.id,
-                    permalink: user.user_metadata?.permalink,
+                    permalink: (user as any)?.user_metadata?.permalink,
                   })}
                 >
                   <DropdownMenuItem>
@@ -104,11 +104,7 @@ export function AdminHeader() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={async () => {
-                    const supabase = createBrowserClient(
-                      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-                      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-                    )
-                    await supabase.auth.signOut()
+                    await signOut()
                     window.location.reload()
                   }}
                 >

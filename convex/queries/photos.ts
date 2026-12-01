@@ -50,8 +50,9 @@ export const listPhotos = query({
     // Sort
         const sortBy = args.sortBy ?? 'created_at'
     photos.sort((a, b) => {
-          const aVal = a[sortBy as keyof typeof a]
-          const bVal = b[sortBy as keyof typeof b]
+          // images is a v.any() catch-all table; index through a record cast.
+          const aVal = (a as Record<string, unknown>)[sortBy]
+          const bVal = (b as Record<string, unknown>)[sortBy]
       if (typeof aVal === 'number' && typeof bVal === 'number') {
         return bVal - aVal
       }

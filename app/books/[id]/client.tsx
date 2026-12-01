@@ -21,6 +21,7 @@ import {
 import type { Book as BookType, Author, Review, BindingType, FormatType } from '@/types/book'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/hooks/use-toast'
+import { useIsFollowing } from '@/lib/follow-client'
 import {
   BookOpen,
   Calendar,
@@ -151,6 +152,7 @@ export function ClientBookPage({
   const [showFullTimelineAbout, setShowFullTimelineAbout] = useState(false)
   const [isFollowing, setIsFollowing] = useState(false)
   const [isLoadingFollow, setIsLoadingFollow] = useState(false)
+  const convexFollowStatus = useIsFollowing(params.id, 'book')
   const [needsTruncation, setNeedsTruncation] = useState(false)
   const [needsTimelineTruncation, setNeedsTimelineTruncation] = useState(false)
   const [currentReadingStatus, setCurrentReadingStatus] = useState<string | null>(null)
@@ -348,31 +350,14 @@ export function ClientBookPage({
     setTruncation(estimatedHeight > maxHeight)
   }
 
-  // Check follow status on component mount
+  // Check follow status on component mount (Convex, reactive)
   useEffect(() => {
-    const checkFollowStatus = async () => {
-      if (!user) {
-        setIsFollowing(false)
-        return
-      }
-
-      try {
-        const response = await fetch(`/api/follow?entityId=${params.id}&targetType=book`)
-        if (response.ok) {
-          const data = await response.json()
-          setIsFollowing(data.isFollowing)
-        } else if (response.status === 401) {
-          // User not authenticated, set to false
-          setIsFollowing(false)
-        }
-      } catch (error) {
-        console.error('Error checking follow status:', error)
-        setIsFollowing(false)
-      }
+    if (!user) {
+      setIsFollowing(false)
+      return
     }
-
-    checkFollowStatus()
-  }, [user, params.id])
+    setIsFollowing(convexFollowStatus?.isFollowing ?? false)
+  }, [user, convexFollowStatus])
 
   // Check truncation when content changes
   useEffect(() => {

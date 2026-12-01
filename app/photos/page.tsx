@@ -34,6 +34,8 @@ import { Label } from '@/components/ui/label'
 import { fetchQuery } from 'convex/nextjs'
 import { api } from '@/convex/_generated/api'
 
+export const dynamic = 'force-dynamic'
+
 interface PhotosPageProps {
   searchParams: Promise<{
     page?: string

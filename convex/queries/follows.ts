@@ -138,3 +138,173 @@ export const checkFollowStatus = query({
     return { isFollowing: followResults.length > 0 }
   },
 })
+
+// ════════════════════════════════════════════════════════════════
+// Read-layer queries (mirror `lib/follows-server.ts` legacy shapes)
+// Follow rows are keyed on (followerId, followingId); `targetTypeId`
+// was not imported (followTargetTypes table is seeded, see
+// `seedFollowTargetTypes` mutation) and is used for validation only.
+// ════════════════════════════════════════════════════════════════
+
+/** Follower entry in the legacy shape expected by the read layer. */
+export interface ConvexFollowerEntry {
+  id: string
+  name: string
+  email: string
+  permalink: string | null
+  avatar_url: string | null
+  followers_count: number
+  friends_count: number
+  books_read_count: number
+  followSince: string | null
+}
+
+/**
+ * Followers of an entity, with joined user details — legacy
+ * `getFollowers(followingId, targetType, page, limit)` shape.
+ */
+export const listFollowersRich = query({
+  args: {
+    followingId: v.string(),
+    page: v.optional(v.number()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const page = args.page ?? 1
+    const limit = args.limit ?? 10
+
+    const allFollows = await ctx.db.query('follows').collect()
+    const followRows = allFollows.filter(
+      f => ((f as { followingId?: string }).followingId ?? '') === args.followingId
+    )
+    const total = followRows.length
+    const paged = followRows.slice((page - 1) * limit, page * limit)
+
+    // Resolve follower user docs (users.supabaseId = follow.followerId)
+    const followerIds = paged.map(f => (f as { followerId?: string }).followerId as string)
+    const allUsers = await ctx.db.query('users').collect()
+    const userBySupabaseId = new Map(
+      allUsers.map(u => [((u as { supabaseId?: string | null; _id?: string }).supabaseId ?? (u as { _id: string })._id) as string, u])
+    )
+
+    // Per-follower metrics (users who follow them)
+    const followersCountMap = new Map<string, number>()
+    const idSet = new Set(followerIds)
+    for (const f of allFollows) {
+      const k = ((f as { followingId?: string }).followingId ?? '') as string
+      if (idSet.has(k)) followersCountMap.set(k, (followersCountMap.get(k) ?? 0) + 1)
+    }
+
+    const followers: ConvexFollowerEntry[] = paged.map(row => {
+      const uid = (row.followerId as string) ?? ''
+      const u = userBySupabaseId.get(uid)
+      return {
+        id: uid,
+        name: u?.name ?? 'Unknown User',
+        email: u?.email ?? 'unknown@email.com',
+        // `permalink` was not part of the imported users data.
+        permalink: (u as { permalink?: string | null } | null)?.permalink ?? null,
+        avatar_url: null,
+        followers_count: followersCountMap.get(uid) ?? 0,
+        friends_count: 0,
+        books_read_count: 0,
+        followSince: (row.createdAt as string | null | undefined) ?? null,
+      }
+    })
+
+    return { followers, count: total, page, limit }
+  },
+})
+
+/**
+ * Follower count for an entity — legacy `getFollowersCount(id, type)` shape.
+ */
+export const countFollows = query({
+  args: {
+    followingId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query('follows')
+      .withIndex('by_following', q => q.eq('followingId', args.followingId))
+      .collect()
+    return { count: rows.length }
+  },
+})
+
+/**
+ * Mutual friends count — friends of `currentUserId` who also follow the
+ * entity. `userFriends` is empty in the imported data, so this returns 0
+ * until friend data lands in Convex.
+ */
+export const countMutualFriends = query({
+  args: {
+    followingId: v.string(),
+    currentUserId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    if (!args.currentUserId) return { count: 0 }
+
+    const friendships = await ctx.db
+      .query('userFriends')
+      .filter(
+        q =>
+          q.and(
+            q.or(q.eq('userId', args.currentUserId), q.eq('friendId', args.currentUserId)),
+            q.or(q.eq('status', 'accepted'))
+          )
+      )
+      .collect()
+    const friendIds = new Set<string>()
+    for (const f of friendships) {
+      const a = (f.userId as string | undefined) ?? ''
+      const b = (f.friendId as string | undefined) ?? ''
+      friendIds.add(a === args.currentUserId ? b : a)
+    }
+    friendIds.delete(args.currentUserId)
+    if (friendIds.size === 0) return { count: 0 }
+
+    const follows = await ctx.db
+      .query('follows')
+      .withIndex('by_following', q => q.eq('followingId', args.followingId))
+      .collect()
+    let count = 0
+    for (const row of follows) {
+      if (friendIds.has((row.followerId as string) ?? '')) count++
+    }
+    return { count }
+  },
+})
+
+/** All follow target types — legacy `getFollowTargetTypes()` shape. */
+export const listFollowTargetTypes = query({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query('followTargetTypes').collect()
+    return rows.map(r => ({
+      id: ((r as { id?: string; _id?: string }).id ?? (r as { _id?: string })._id ?? '') as string,
+      name: ((r as { name?: string }).name ?? '') as string,
+      description: ((r as { description?: string | null }).description ?? null) as string | null,
+    }))
+  },
+})
+
+/** One follow target type by name — legacy `getFollowTargetType(name)` shape. */
+export const getFollowTargetTypeByName = query({
+  args: {
+    name: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query('followTargetTypes')
+      .filter(q => q.eq('name', args.name))
+      .first()
+    if (!row) return null
+    return {
+      id: ((row as { id?: string; _id?: string }).id ?? (row as { _id?: string })._id ?? '') as string,
+      name: ((row as { name?: string }).name ?? args.name) as string,
+      description: ((row as { description?: string | null }).description ?? null) as string | null,
+    }
+  },
+})
+

@@ -4,20 +4,31 @@ import { v } from 'convex/values'
 interface ImageResult {
   _id: string
   _creationTime?: number
-  supabaseId?: string
-  entity_id?: string
-  entity_type_id?: string
+  supabaseId?: string | null
+  entity_id?: string | null
+  entity_type_id?: string | null
   metadata?: any
-  url?: string
-  thumbnail_url?: string
-  large_url?: string
-  medium_url?: string
-  alt_text?: string
-  caption?: string
-  image_type?: string
-  is_featured?: boolean
-  created_at?: number
-  updated_at?: number
+  url?: string | null
+  thumbnail_url?: string | null
+  large_url?: string | null
+  medium_url?: string | null
+  alt_text?: string | null
+  caption?: string | null
+  image_type?: string | null
+  is_featured?: boolean | string | null
+  created_at?: number | string | null
+  updated_at?: number | string | null
+}
+
+/**
+ * Normalize a possibly-mixed timestamp (number or ISO string) to epoch millis.
+ * Imported images rows carry raw Supabase timestamps, which may be strings.
+ */
+function toMillis(ts?: number | string | null): number {
+  if (ts == null) return 0
+  if (typeof ts === 'number') return ts
+  const parsed = Date.parse(ts)
+  return Number.isNaN(parsed) ? 0 : parsed
 }
 
 /**
@@ -60,7 +71,7 @@ export const getImagesByEntity = query({
     })
 
     // Sort by created_at descending (newest first)
-    results.sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
+    results.sort((a, b) => toMillis(b.created_at) - toMillis(a.created_at))
 
     // Apply limit
     const limit = args.limit ?? 50

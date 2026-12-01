@@ -70,28 +70,6 @@ const convexCounts = {
   user_cohorts: 7, user_presence: 0, user_privacy_settings: 313, user_reading_preferences: 0, user_segments: 7, users: 313,
   webhook_deliveries: 0, webhook_subscriptions: 0
 };
-  group_chat_message_attachments: 0, group_chat_message_reactions: 0, group_chat_messages: 2, group_chat_reports: 0,
-  group_content_moderation_logs: 0, group_conversation_settings: 0, group_custom_fields: 0, group_discussion_categories: 0,
-  group_event_feedback: 0, group_events: 0, group_integrations: 0, group_invitations: 1, group_invites: 0, group_leaderboards: 0,
-  group_member_achievements: 0, group_member_devices: 0, group_member_streaks: 0, group_members: 27, group_onboarding_checklists: 0,
-  group_onboarding_progress: 0, group_onboarding_tasks: 0, group_poll_votes: 0, group_polls: 0, group_reading_challenge_progress: 0,
-  group_reading_challenges: 0, group_reading_progress: 0, group_reading_sessions: 0, group_reports: 0, group_roles: 5, group_rules: 0,
-  group_shared_documents: 0, group_types: 0, group_webhook_logs: 0, group_webhooks: 0, group_welcome_messages: 0, groups: 43,
-  id_mappings: 0, image_processing_jobs: 0, images: 1008, integration_events: 0, invoices: 0, leaderboard_cache: 0, list_followers: 0,
-  media_attachments: 0, mentions: 0, messages: 0, ml_models: 0, ml_predictions: 0, ml_training_jobs: 0, moderation_queue: 0,
-  nlp_analysis: 0, notification_preferences: 313, notification_push_outbox: 0, notification_queue: 0, notifications: 143,
-  payment_methods: 0, payment_transactions: 0, performance_metrics: 0, personalized_recommendations: 0, photo_album: 0,
-  post_analytics: 52, prices: 0, privacy_audit_log: 0, profiles: 313, promo_codes: 0, publishers: 319, push_subscriptions: 0,
-  qa_answers: 0, qa_question_votes: 0, qa_questions: 0, qa_sessions: 0, reading_calendar_days: 0, reading_challenges: 1,
-  reading_goals: 0, reading_list_items: 0, reading_lists: 0, reading_progress: 79, reading_series: 0, reading_sessions: 0,
-  reading_stats_daily: 0, reading_streaks: 0, readings: 0, reviews: 0, roles: 3, segment_distributions: 28, segment_events: 0,
-  segment_members: 0, series_events: 0, session_participants: 0, session_registrations: 0, shares: 0, shelf_books: 0, shelves: 0,
-  similar_books: 0, smart_notifications: 0, social_audit_log: 15, statuses: 0, subjects: 1002, survey_questions: 0,
-  survey_responses: 0, sync_state: 0, tags: 0, test_cases: 7, test_executions: 0, test_suites: 3, ticket_benefits: 0,
-  ticket_types: 0, tickets: 0, trending_topics: 15, user_badges: 0, user_book_interactions: 0, user_friends: 120,
-  user_cohorts: 7, user_presence: 0, user_privacy_settings: 313, user_reading_preferences: 0, user_segments: 7, users: 313,
-  webhook_deliveries: 0, webhook_subscriptions: 0
-};
 
 async function getCount(table) {
   return new Promise((resolve) => {

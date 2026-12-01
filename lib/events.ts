@@ -138,25 +138,15 @@ export async function getEventById(eventId: string, includeDetails = true) {
 
 // Get featured events
 export async function getFeaturedEvents(limit = 4) {
-  const supabase = createClient()
-
-  const { data, error } = await supabase
-    .from('events')
-    .select('id, title, description, start_date, end_date, cover_image_id, created_by, group_id, type_id, event_category_id, status, visibility, featured, created_at, slug, author_id, book_id')
-    .eq('status', 'published')
-    .eq('visibility', 'public')
-    .eq('featured', true)
-    .gte('end_date', new Date().toISOString())
-    .order('start_date', { ascending: true })
-    .limit(limit)
-    .returns<Event[]>()
-
-  if (error) {
+  try {
+    const { fetchQuery } = await import('convex/nextjs')
+    const { api } = await import('@/convex/_generated/api')
+    const events = await fetchQuery(api.queries.events.getFeaturedEvents, { limit })
+    return events || []
+  } catch (error) {
     console.error('Error fetching featured events:', error)
-    throw error
+    return []
   }
-
-  return data
 }
 
 // Get upcoming events for an author

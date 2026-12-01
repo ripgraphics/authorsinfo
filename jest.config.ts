@@ -21,6 +21,9 @@ const config: Config = {
     '<rootDir>/.next/',
     '<rootDir>/tests-e2e/', // Exclude Playwright tests from Jest
   ],
+  transformIgnorePatterns: [
+    '<rootDir>/node_modules/(?!(@convex-dev/auth|convex/nextjs))',
+  ],
 }
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async

@@ -31,8 +31,7 @@ import {
 import { FriendRequestNotification } from './friend-request-notification'
 import { Navigation } from '@/components/navigation'
 import { SearchModal } from '@/components/search-modal'
-import { createBrowserClient } from '@supabase/ssr'
-import type { Database } from '@/types/database'
+import { useAuthActions } from '@convex-dev/auth/react'
 import { useAuth } from '@/hooks/useAuth'
 import EntityAvatar from '@/components/entity-avatar'
 import { Avatar } from '@/components/ui/avatar'
@@ -65,16 +64,13 @@ export function PageHeader({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const { user, loading } = useAuth()
   const unreadChatTotal = useChatUnreadTotal()
+  const { signOut } = useAuthActions()
   const currentUserName =
     (user as any)?.name || (user as any)?.user_metadata?.full_name || (user as any)?.email || 'User'
 
   const handleSignOut = async () => {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    )
     try {
-      await supabase.auth.signOut()
+      await signOut()
     } catch (error) {
       console.warn('Remote logout failed; continuing to login.', error)
     } finally {

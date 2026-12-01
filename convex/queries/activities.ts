@@ -61,3 +61,103 @@ export const getAlbums = query({
     return filtered.sort((a: any, b: any) => (b.created_at ?? 0) - (a.created_at ?? 0))
   },
 })
+
+/**
+ * Get user-specific feed activities — mirrors `getUserFeedActivities` server action.
+ */
+export const getUserFeedActivities = query({
+  args: {
+    userId: v.string(),
+    limit: v.optional(v.number()),
+    offset: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 20
+    const offset = args.offset ?? 0
+
+    const posts = await ctx.db
+      .query('posts')
+      .filter(q => q.eq('userId', args.userId))
+      .collect()
+
+    const activities = posts
+      .filter((p: any) => p.publishStatus === 'published')
+      .sort((a: any, b: any) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+      .slice(offset, offset + limit)
+
+    return {
+      success: true,
+      activities,
+      hasMore: activities.length === limit,
+    }
+  },
+})
+
+/**
+ * Get public feed activities — mirrors `getPublicFeedActivities` server action.
+ */
+export const getPublicFeedActivities = query({
+  args: {
+    currentUserId: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    offset: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 20
+    const offset = args.offset ?? 0
+
+    const posts = await ctx.db
+      .query('posts')
+      .filter(q => q.eq('visibility', 'public'))
+      .collect()
+
+    const activities = posts
+      .sort((a: any, b: any) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+      .slice(offset, offset + limit)
+
+    return {
+      success: true,
+      activities,
+      hasMore: activities.length === limit,
+    }
+  },
+})
+
+/**
+ * Get engagement data for an activity (likes and comments) — mirrors `getActivityEngagement`.
+ */
+export const getActivityEngagement = query({
+  args: {
+    activityId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const likes = await ctx.db
+      .query('activityLikes')
+      .filter(q => q.eq('activityId', args.activityId))
+      .collect()
+
+    const comments = await ctx.db
+      .query('activityComments')
+      .filter(q => q.eq('activityId', args.activityId))
+      .collect()
+
+    return {
+      success: true,
+      engagement: {
+        likes: likes.map((l: any) => ({
+          id: l._id,
+          userId: l.userId,
+          createdAt: l.createdAt,
+        })),
+        comments: comments.map((c: any) => ({
+          id: c._id,
+          userId: c.userId,
+          commentText: c.commentText,
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+        })),
+      },
+    }
+  },
+})
+

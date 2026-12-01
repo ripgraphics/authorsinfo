@@ -1,18 +1,20 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useCallback, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { UserPlus, UserMinus, Loader2 } from 'lucide-react'
-import { followEntity, unfollowEntity } from '@/app/actions/follow'
 import { useToast } from '@/hooks/use-toast'
-import { deduplicatedRequest } from '@/lib/request-utils'
-import { useAuth } from '@/hooks/useAuth'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface FollowButtonProps {
   entityId: string | number
   targetType: 'user' | 'book' | 'author' | 'publisher' | 'group'
+  /** Prop-driven: follow state is owned by the container (Convex data layer). */
+  isFollowing: boolean
+  /** Prop-driven: container calls the Convex follow/unfollow mutation. */
+  onToggle: () => void | Promise<void>
+  /** Whether the follow status is still loading from the data layer. */
+  isStatusLoading?: boolean
   entityName?: string
   className?: string
   variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
@@ -32,6 +34,9 @@ const isValidUUID = (uuid: string): boolean => {
 export function FollowButton({
   entityId,
   targetType,
+  isFollowing: isFollowingState,
+  onToggle,
+  isStatusLoading = false,
   entityName,
   className = '',
   variant = 'default',
@@ -41,12 +46,8 @@ export function FollowButton({
   disabled = false,
   onFollowChange,
 }: FollowButtonProps) {
-  const [isFollowingState, setIsFollowingState] = useState<boolean>(false)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
   const [isActionLoading, setIsActionLoading] = useState<boolean>(false)
   const { toast } = useToast()
-  const router = useRouter()
-  const { user } = useAuth()
 
   // Check if entityId is valid
   const isValidEntityId = useMemo(() => {
@@ -59,124 +60,49 @@ export function FollowButton({
     return false
   }, [entityId])
 
-  // Check if user is trying to follow themselves
-  const isSelfFollow = useMemo(() => {
-    if (!user || targetType !== 'user') return false
-    if (typeof entityId === 'string' && entityId === user.id) return true
-    if (typeof entityId === 'number' && entityId.toString() === user.id) return true
-    return false
-  }, [user, entityId, targetType])
-
-  // Check initial follow status
-  useEffect(() => {
-    const checkFollowStatus = async () => {
-      // Don't check follow status if targetType is undefined or entityId is invalid
-      if (!targetType || !isValidEntityId) {
-        setIsLoading(false)
-        return
-      }
-
-      try {
-        // Use deduplicated request for better performance
-        const data = await deduplicatedRequest(
-          `follow-status-${targetType}-${entityId}`,
-          () =>
-            fetch(`/api/follow?entityId=${entityId}&targetType=${targetType}`).then((r) =>
-              r.json()
-            ),
-          1 * 60 * 1000 // 1 minute cache for follow status
-        )
-
-        if (data.isFollowing !== undefined) {
-          setIsFollowingState(data.isFollowing || false)
-        } else {
-          console.error('Error checking follow status:', data.error)
-          setIsFollowingState(false)
-        }
-      } catch (error) {
-        console.error('Error checking follow status:', error)
-        setIsFollowingState(false)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    checkFollowStatus()
-  }, [entityId, targetType, isValidEntityId])
-
   const handleFollowToggle = useCallback(async () => {
     if (isActionLoading || disabled || !targetType || !isValidEntityId) return
 
     setIsActionLoading(true)
 
     try {
-      let response
+      const wasFollowing = isFollowingState
+      await onToggle()
 
-      if (isFollowingState) {
-        response = await unfollowEntity(entityId, targetType)
+      // Call onFollowChange callback if provided
+      onFollowChange?.()
+
+      // Create personalized toast message based on the action we just took
+      let description: string
+      if (entityName) {
+        // Personalized message with entity name
+        const entityTypeLabel =
+          targetType === 'book'
+            ? 'book'
+            : targetType === 'author'
+              ? 'author'
+              : targetType === 'publisher'
+                ? 'publisher'
+                : targetType === 'group'
+                  ? 'group'
+                  : targetType === 'user'
+                    ? 'user'
+                    : targetType
+
+        description = wasFollowing
+          ? `You are no longer following the ${entityTypeLabel}: ${entityName}`
+          : `You are now following the ${entityTypeLabel}: ${entityName}`
       } else {
-        response = await followEntity(entityId, targetType)
+        // Generic message when entity name is not provided
+        description = wasFollowing
+          ? `You are no longer following this ${targetType}`
+          : `You are now following this ${targetType}`
       }
 
-      if (response.success) {
-        // Capture the old state before updating for the toast message
-        const wasFollowing = isFollowingState
-        setIsFollowingState(!isFollowingState)
-
-        // Call onFollowChange callback if provided
-        onFollowChange?.()
-
-        // Create personalized toast message based on the action we just took
-        let description: string
-        if (entityName) {
-          // Personalized message with entity name
-          const entityTypeLabel =
-            targetType === 'book'
-              ? 'book'
-              : targetType === 'author'
-                ? 'author'
-                : targetType === 'publisher'
-                  ? 'publisher'
-                  : targetType === 'group'
-                    ? 'group'
-                    : targetType === 'user'
-                      ? 'user'
-                      : targetType
-
-          description = wasFollowing
-            ? `You are no longer following the ${entityTypeLabel}: ${entityName}`
-            : `You are now following the ${entityTypeLabel}: ${entityName}`
-        } else {
-          // Generic message when entity name is not provided
-          description = wasFollowing
-            ? `You are no longer following this ${targetType}`
-            : `You are now following this ${targetType}`
-        }
-
-        toast({
-          title: wasFollowing ? 'Unfollowed' : 'Followed',
-          description,
-        })
-      } else {
-        // Handle authentication errors specifically
-        if (response.error === 'Authentication required') {
-          toast({
-            title: 'Sign In Required',
-            description: `Please sign in to follow ${targetType}s. Redirecting to login...`,
-            variant: 'default',
-          })
-          // Redirect to login page with return URL
-          setTimeout(() => {
-            router.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`)
-          }, 1500)
-        } else {
-          toast({
-            title: 'Error',
-            description: response.error || 'Something went wrong',
-            variant: 'destructive',
-          })
-        }
-      }
+      toast({
+        title: wasFollowing ? 'Unfollowed' : 'Followed',
+        description,
+      })
     } catch (error) {
       console.error('Error toggling follow:', error)
       toast({
@@ -195,8 +121,8 @@ export function FollowButton({
     disabled,
     isValidEntityId,
     toast,
-    router,
     onFollowChange,
+    onToggle,
   ])
 
   // Memoize button text and icon to prevent unnecessary re-renders
@@ -208,13 +134,14 @@ export function FollowButton({
     [isFollowingState]
   )
 
-  // Don't render the button if user is not logged in, targetType is undefined, entityId is invalid, or user is trying to follow themselves
-  if (!user || !targetType || !isValidEntityId || isSelfFollow) {
+  // Don't render when targetType is undefined or entityId is invalid.
+  // Auth gating ("only show when logged in") is owned by the container that renders this button.
+  if (!targetType || !isValidEntityId) {
     return null
   }
 
   // Show a more subtle loading state with skeleton effect
-  if (isLoading) {
+  if (isStatusLoading) {
     return (
       <Button
         variant={variant}

@@ -1,7 +1,9 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
+import { useState, useEffect } from 'react'
+import { useMutation } from 'convex/react'
+import { useAuthActions } from '@convex-dev/auth/react'
+import { api } from '@/convex/_generated/api'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,16 +20,12 @@ import {
 } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AlertCircle, Eye, EyeOff, Calendar, User } from 'lucide-react'
-import type { Database } from '@/types/database'
 
-interface User {
+interface UserRow {
   id: string
   email: string
   name: string
   created_at?: string
-  last_sign_in_at?: string
-  user_metadata?: any
-  app_metadata?: any
   role?: string
 }
 
@@ -37,20 +35,13 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isCheckingSession, setIsCheckingSession] = useState(true)
-  const [users, setUsers] = useState<User[]>([])
+  const [users, setUsers] = useState<UserRow[]>([])
   const [fetchError, setFetchError] = useState<string | null>(null)
   const router = useRouter()
   const { toast } = useToast()
   const { user, loading: authLoading } = useAuth()
-
-  // Use the correct Supabase client with Database type
-  const supabase = useMemo(
-    () => createBrowserClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!.trim(),
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim()
-    ),
-    []
-  )
+  const signInMutation = useMutation(api.auth.signIn)
+  const { setSession } = useAuthActions()
 
   // Get redirect URL from query parameters
   const searchParams = new URLSearchParams(
@@ -97,64 +88,14 @@ export default function LoginPage() {
             : []
 
         if (primaryUsers.length > 0) {
-          setUsers(primaryUsers as User[])
+          setUsers(primaryUsers as UserRow[])
           return
         }
 
-        // Fallback to alternate endpoint if primary returns empty
-        const fallbackRes = await fetch('/api/check-users', { cache: 'no-store' })
-        if (fallbackRes.ok) {
-          const fallbackData = await fallbackRes.json()
-          const fallbackUsers = Array.isArray(fallbackData)
-            ? fallbackData
-            : Array.isArray(fallbackData?.users)
-              ? fallbackData.users
-              : []
-
-          if (fallbackUsers.length > 0) {
-            const normalized: User[] = fallbackUsers.map((u: any) => ({
-              id: String(u.id),
-              email: u.email || 'No email',
-              name: u.name || u.email || 'Unknown User',
-              created_at: u.created_at || undefined,
-              last_sign_in_at: u.last_sign_in_at || undefined,
-              role: u.role || 'user',
-            }))
-            setUsers(normalized)
-            return
-          }
-        }
-
-        // If both primary and fallback yield nothing
         setUsers([])
       } catch (error: any) {
         if (process.env.NODE_ENV === 'development') {
           console.warn('User list fetch failed:', error)
-        }
-        // Try fallback if primary failed outright
-        try {
-          const fallbackRes = await fetch('/api/check-users', { cache: 'no-store' })
-          if (fallbackRes.ok) {
-            const fallbackData = await fallbackRes.json()
-            const fallbackUsers = Array.isArray(fallbackData)
-              ? fallbackData
-              : Array.isArray(fallbackData?.users)
-                ? fallbackData.users
-                : []
-
-            const normalized: User[] = fallbackUsers.map((u: any) => ({
-              id: String(u.id),
-              email: u.email || 'No email',
-              name: u.name || u.email || 'Unknown User',
-              created_at: u.created_at || undefined,
-              last_sign_in_at: u.last_sign_in_at || undefined,
-              role: u.role || 'user',
-            }))
-            setUsers(normalized)
-            return
-          }
-        } catch (_) {
-          // ignore and surface original error
         }
         setFetchError(error?.message || 'Failed to fetch users')
       }
@@ -191,36 +132,16 @@ export default function LoginPage() {
     const loginPassword = passwordArg ?? password
 
     try {
-      const { error, data } = await supabase.auth.signInWithPassword({
-        email: loginEmail,
-        password: loginPassword,
-      })
+      const result = await signInMutation({ email: loginEmail, password: loginPassword })
 
-      if (error) {
-        throw error
+      if (result.status === 'error') {
+        throw new Error(result.userError?.error ?? 'Invalid email or password.')
       }
 
-      let serverSessionReady = false
-      for (let attempt = 0; attempt < 5; attempt += 1) {
-        const sessionResponse = await fetch('/api/auth-users', {
-          method: 'POST',
-          cache: 'no-store',
-        })
-        if (sessionResponse.ok) {
-          const sessionData = await sessionResponse.json()
-          serverSessionReady = Boolean(sessionData?.user?.id)
-          if (serverSessionReady) break
-        }
-        if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 200))
-      }
-      if (!serverSessionReady) {
-        throw new Error('The signed-in session is not ready yet. Please try again.')
-      }
+      await setSession(result.tokens)
 
       toast({ title: 'Success', description: 'You have been signed in successfully' })
 
-      // Navigate only after Supabase has persisted the session. Refreshing ensures
-      // server-rendered routes receive the newly-issued auth cookies immediately.
       router.replace(redirectTo)
       router.refresh()
     } catch (rawError: unknown) {
@@ -265,10 +186,10 @@ export default function LoginPage() {
   // Autofill and login as user
   const loginAsUser = (userEmail: string) => {
     setEmail(userEmail)
-    setPassword('password123')
+    setPassword('authorsinfo@2026')
     setTimeout(() => {
       console.log('loginAsUser triggered for:', userEmail)
-      handleSignIn(null, userEmail, 'password123')
+      handleSignIn(null, userEmail, 'authorsinfo@2026')
     }, 100)
   }
 
@@ -352,7 +273,7 @@ export default function LoginPage() {
         <CardHeader>
           <CardTitle>Database Users ({users.length})</CardTitle>
           <CardDescription>
-            <strong>Test Password for all users: password123</strong>
+            <strong>Test Password for all users: authorsinfo@2026</strong>
             <br />
             Click a user to log in as them
           </CardDescription>
@@ -391,11 +312,11 @@ export default function LoginPage() {
                   </span>
                   <span className="text-sm">→</span>
                   <span className="text-sm font-mono bg-green-100 px-2 py-1 rounded-sm">
-                    password123
+                    authorsinfo@2026
                   </span>
                 </div>
                 <Button
-                  onClick={() => users[0] && handleSignIn(null, users[0].email, 'password123')}
+                  onClick={() => users[0] && handleSignIn(null, users[0].email, 'authorsinfo@2026')}
                   disabled={isLoading || !users[0]}
                   size="sm"
                   variant="outline"
@@ -426,7 +347,7 @@ export default function LoginPage() {
                     </div>
                     <div className="bg-green-100 dark:bg-green-900/20 rounded-sm px-2 py-1 mb-3">
                       <span className="text-xs font-mono text-green-800 dark:text-green-200">
-                        Password: password123
+                        Password: authorsinfo@2026
                       </span>
                     </div>
                     <Button size="sm" className="w-full" onClick={() => loginAsUser(user.email)}>

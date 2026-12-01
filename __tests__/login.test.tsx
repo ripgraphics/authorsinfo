@@ -4,7 +4,15 @@ import { useRouter } from 'next/navigation'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/useAuth'
 
-const mockSignInWithPassword = jest.fn()
+const mockSignIn = jest.fn().mockResolvedValue({
+  status: 'complete',
+  tokens: {
+    accessToken: 'test-token',
+    refreshToken: 'test-refresh',
+    refreshTokenExpiresAt: Date.now() + 3600000,
+    userId: 'test-user-id',
+  },
+})
 
 // Mock dependencies
 jest.mock('next/navigation', () => ({
@@ -20,13 +28,35 @@ jest.mock('@/hooks/useAuth', () => ({
   useAuth: jest.fn(() => ({ user: null, loading: false })),
 }))
 
-jest.mock('@supabase/ssr', () => ({
-  createBrowserClient: jest.fn(() => ({
-    auth: {
-      signInWithPassword: mockSignInWithPassword,
-    },
-  })),
+jest.mock('@convex-dev/auth/react', () => ({
+  ConvexAuthProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAuthActions: () => ({
+    setSession: jest.fn(),
+    signOut: jest.fn(),
+  }),
+  useAuthToken: () => null,
 }))
+
+jest.mock('@/convex/_generated/api', () => ({
+  api: {
+    auth: {
+      signIn: jest.fn(),
+      refreshSession: jest.fn(),
+      signOut: jest.fn(),
+      isAuthenticated: jest.fn(),
+    },
+  },
+}))
+
+jest.mock('convex/react', () => ({
+  useMutation: jest.fn(() => mockSignIn),
+  useQuery: jest.fn(() => undefined),
+  fetchQuery: jest.fn(() => Promise.resolve([])),
+  ConvexProvider: ({ children }: { children: React.ReactNode }) => children,
+  ConvexProviderWithAuth: ({ children }: { children: React.ReactNode }) => children,
+}))
+
+
 
 describe('LoginPage', () => {
   const mockPush = jest.fn()
@@ -44,7 +74,7 @@ describe('LoginPage', () => {
     })
     ;(useToast as jest.Mock).mockReturnValue({ toast: mockToast })
     ;(useAuth as jest.Mock).mockReturnValue({ user: null, loading: false })
-    mockSignInWithPassword.mockResolvedValue({ data: {}, error: null })
+    mockSignIn.mockResolvedValue({ status: 'complete', tokens: { accessToken: 'test-token', refreshToken: 'test-refresh', refreshTokenExpiresAt: Date.now() + 3600000, userId: 'test-user-id' } })
     // Mock fetch for user list (useEffect)
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -66,10 +96,10 @@ describe('LoginPage', () => {
     const passwordInput = await screen.findByPlaceholderText('Enter your password')
 
     fireEvent.change(emailInput, { target: { value: 'test@example.com' } })
-    fireEvent.change(passwordInput, { target: { value: 'password123' } })
+    fireEvent.change(passwordInput, { target: { value: 'authorsinfo@2026' } })
 
     expect(emailInput).toHaveValue('test@example.com')
-    expect(passwordInput).toHaveValue('password123')
+    expect(passwordInput).toHaveValue('authorsinfo@2026')
   })
 
   it('toggles password visibility', async () => {
@@ -110,11 +140,10 @@ describe('LoginPage', () => {
     fireEvent.click(loginButton)
 
     await waitFor(() => {
-      expect(mockSignInWithPassword).toHaveBeenCalledWith({
+      expect(mockSignIn).toHaveBeenCalledWith({
         email: 'sam.smith@authorsinfo.com',
-        password: 'password123',
+        password: 'authorsinfo@2026',
       })
-      expect(global.fetch).toHaveBeenCalledWith('/api/auth-users', expect.objectContaining({ method: 'POST' }))
       expect(mockReplace).toHaveBeenCalledWith('/')
       expect(mockRefresh).toHaveBeenCalled()
     })

@@ -6,7 +6,7 @@ import { UserMinus, UserPlus, Clock, Loader2, MoreHorizontal } from 'lucide-reac
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/hooks/use-toast'
 import { FollowButton } from '@/components/follow-button'
-import { unfollowEntity } from '@/app/actions/follow'
+import { useFollow, useUnfollow } from '@/lib/follow-client'
 import { cn } from '@/lib/utils'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import {
@@ -19,15 +19,16 @@ import { ResponsiveActionButton } from '@/components/ui/responsive-action-button
 import { MessageButton } from '@/components/message-button'
 
 function OwnCardDropdown({
-  entityId,
-  entityType,
+  onUnfollow,
+  isUnfollowing,
   onRemoveSelf,
   containerClass,
   variant,
   size,
 }: {
-  entityId: string
-  entityType: 'book' | 'author' | 'publisher' | 'user' | 'group'
+  /** Container-owned unfollow (Convex mutation); the dropdown stays prop-driven. */
+  onUnfollow: () => Promise<void>
+  isUnfollowing: boolean
   onRemoveSelf?: () => void
   containerClass: string
   variant: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
@@ -35,29 +36,17 @@ function OwnCardDropdown({
 }) {
   const { toast } = useToast()
   const router = useRouter()
-  const [isUnfollowing, setIsUnfollowing] = useState(false)
 
   const handleUnfollow = async () => {
     if (isUnfollowing) return
     try {
-      setIsUnfollowing(true)
-      const result = await unfollowEntity(entityId, entityType)
-      if (result.success) {
-        toast({ title: 'Unfollowed', description: 'You have been removed from this list.' })
-        onRemoveSelf?.()
-        router.refresh()
-      } else {
-        toast({
-          title: 'Error',
-          description: result.error || 'Failed to unfollow',
-          variant: 'destructive',
-        })
-      }
+      await onUnfollow()
+      toast({ title: 'Unfollowed', description: 'You have been removed from this list.' })
+      onRemoveSelf?.()
+      router.refresh()
     } catch (e) {
       console.error('Error unfollowing:', e)
       toast({ title: 'Error', description: 'Failed to unfollow', variant: 'destructive' })
-    } finally {
-      setIsUnfollowing(false)
     }
   }
 
@@ -143,6 +132,20 @@ export function UserActionButtons({
   const [isCheckingFriend, setIsCheckingFriend] = useState(true)
   const [isBlocking, setIsBlocking] = useState(false)
 
+  // Container owns follow state (Convex) for the leaf FollowButton.
+  const { isFollowing, toggle: toggleFollow, statusLoading: followStatusLoading } = useFollow(userId, 'user')
+  const unfollow = useUnfollow()
+  const [isUnfollowingSelf, setIsUnfollowingSelf] = useState(false)
+  const handleUnfollowSelf = async () => {
+    if (!removeSelfEntity) return
+    setIsUnfollowingSelf(true)
+    try {
+      await unfollow(removeSelfEntity.entityId, removeSelfEntity.entityType)
+    } finally {
+      setIsUnfollowingSelf(false)
+    }
+  }
+
   const redirectTarget = useMemo(() => {
     const path = pathname || '/'
     const search = searchParams?.toString()
@@ -199,8 +202,8 @@ export function UserActionButtons({
   if (user.id === userId && removeSelfEntity) {
     return (
       <OwnCardDropdown
-        entityId={removeSelfEntity.entityId}
-        entityType={removeSelfEntity.entityType}
+        onUnfollow={handleUnfollowSelf}
+        isUnfollowing={isUnfollowingSelf}
         onRemoveSelf={onRemoveSelf}
         containerClass={containerClass}
         variant={variant}
@@ -447,6 +450,9 @@ export function UserActionButtons({
         <FollowButton
           entityId={userId}
           targetType="user"
+          isFollowing={isFollowing}
+          onToggle={toggleFollow}
+          isStatusLoading={followStatusLoading}
           entityName={userName}
           size={size}
           showIcon={true}

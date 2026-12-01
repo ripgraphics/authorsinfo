@@ -69,8 +69,9 @@ export interface EntityHeaderProps {
   cropCoverLabel?: string
   cropCoverSuccessMessage?: string
   onMessage?: () => void
-  onFollow?: () => void
+  onFollow?: () => void | Promise<void>
   isFollowing?: boolean
+  isFollowingLoading?: boolean
   isMessageable?: boolean
   messageTargetUserId?: string | null
   isEditable?: boolean
@@ -195,8 +196,9 @@ export function EntityHeader({
   cropCoverLabel = 'Crop Cover',
   cropCoverSuccessMessage,
   onMessage,
-  onFollow: _onFollow,
-  isFollowing: _isFollowing = false,
+  onFollow,
+  isFollowing = false,
+  isFollowingLoading = false,
   isMessageable = true,
   messageTargetUserId,
   isEditable = false,
@@ -1062,6 +1064,9 @@ export function EntityHeader({
               <FollowButton
                 entityId={entityId}
                 targetType={targetType}
+                isFollowing={isFollowing}
+                onToggle={onFollow ?? (() => {})}
+                isStatusLoading={isFollowingLoading}
                 entityName={name}
                 className="entity-header__follow-button flex items-center"
                 size="sm"

@@ -9,6 +9,7 @@ import { joinGroup } from '@/app/actions/groups/manage-members'
 import { useAuth } from '@/hooks/useAuth'
 import { useButtonOverflow } from '@/hooks/use-button-overflow'
 import { ResponsiveActionButton } from '@/components/ui/responsive-action-button'
+import { useFollow } from '@/lib/follow-client'
 
 interface GroupActionsProps {
   groupId: string
@@ -30,6 +31,10 @@ export function GroupActions({
   const { toast } = useToast()
   const actionsContainerRef = useRef<HTMLDivElement>(null)
   const isCompact = useButtonOverflow(actionsContainerRef, 350, false)
+
+  // Container owns follow state for the leaf FollowButton (prop-driven button).
+  const { isFollowing: isFollowingGroup, toggle: toggleGroupFollow, statusLoading: groupFollowLoading } =
+    useFollow(groupId, 'group')
 
   useEffect(() => {
     const pendingToast = consumePendingToast()
@@ -114,6 +119,9 @@ export function GroupActions({
       <FollowButton
         entityId={groupId}
         targetType="group"
+        isFollowing={isFollowingGroup}
+        onToggle={toggleGroupFollow}
+        isStatusLoading={groupFollowLoading}
         entityName={groupName}
         showText={!isCompact}
       />

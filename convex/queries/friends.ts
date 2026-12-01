@@ -159,3 +159,93 @@ export const getMutualFriendsCount = query({
     return { count: mutual }
   },
 })
+
+/**
+ * Get pending friend requests for the current user (requests received).
+ */
+export const getPendingFriends = query({
+  args: { userId: v.string(), page: v.optional(v.number()), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const userResults = await ctx.db
+      .query('users')
+      .filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId)))
+      .take(1)
+    const user = userResults[0]
+    if (!user) return { requests: [], count: 0 }
+
+    const key = user.supabaseId ?? user._id
+
+    const all = await ctx.db
+      .query('userFriends')
+      .filter(q => q.and(q.eq('friendId', key), q.eq('status', 'pending')))
+      .take(500)
+
+    const requesterIds = all.map(r => r.userId)
+
+    const allUsers = await ctx.db.query('users').take(1000)
+    const userMap = new Map<string, any>()
+    for (const u of allUsers) {
+      if (u.supabaseId) userMap.set(u.supabaseId, u)
+      if (u._id) userMap.set(u._id, u)
+    }
+
+    const requests = all.map(r => {
+      const u = userMap.get(r.userId)
+      return u ? { id: u.supabaseId ?? u._id, name: u.name, email: u.email, requestedAt: r.requestedAt } : null
+    }).filter(Boolean)
+
+    const page = args.page ?? 1
+    const limit = args.limit ?? 50
+    const offset = (page - 1) * limit
+
+    return {
+      requests: requests.slice(offset, offset + limit),
+      count: requests.length,
+    }
+  },
+})
+
+/**
+ * Get pending friend requests sent by the current user.
+ */
+export const getSentFriendRequests = query({
+  args: { userId: v.string(), page: v.optional(v.number()), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const userResults = await ctx.db
+      .query('users')
+      .filter(q => q.or(q.eq('supabaseId', args.userId), q.eq('_id', args.userId)))
+      .take(1)
+    const user = userResults[0]
+    if (!user) return { requests: [], count: 0 }
+
+    const key = user.supabaseId ?? user._id
+
+    const all = await ctx.db
+      .query('userFriends')
+      .filter(q => q.and(q.eq('userId', key), q.eq('status', 'pending')))
+      .take(500)
+
+    const targetIds = all.map(r => r.friendId)
+
+    const allUsers = await ctx.db.query('users').take(1000)
+    const userMap = new Map<string, any>()
+    for (const u of allUsers) {
+      if (u.supabaseId) userMap.set(u.supabaseId, u)
+      if (u._id) userMap.set(u._id, u)
+    }
+
+    const requests = all.map(r => {
+      const u = userMap.get(r.friendId)
+      return u ? { id: u.supabaseId ?? u._id, name: u.name, email: u.email, requestedAt: r.requestedAt } : null
+    }).filter(Boolean)
+
+    const page = args.page ?? 1
+    const limit = args.limit ?? 50
+    const offset = (page - 1) * limit
+
+    return {
+      requests: requests.slice(offset, offset + limit),
+      count: requests.length,
+    }
+  },
+})

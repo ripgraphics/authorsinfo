@@ -20,6 +20,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useUserStats } from '@/hooks/useUserStats'
 import { useButtonOverflow } from '@/hooks/use-button-overflow'
 import { MessageButton } from '@/components/message-button'
+import { useFollow } from '@/lib/follow-client'
 
 // Enterprise-grade type definitions
 type EntityType = 'user' | 'author' | 'publisher' | 'group' | 'event' | 'book'
@@ -129,6 +130,13 @@ export function EntityHoverCard({
     enabled: needsFetch && isHoverCardOpen,
     currentUserId: user?.id ?? null,
   })
+
+  // Container owns follow state for the leaf FollowButton (prop-driven button).
+  const followTargetType = type === 'author' ? 'author' : type === 'publisher' ? 'publisher' : 'user'
+  const { isFollowing: isFollowingEntity, toggle: toggleFollow, statusLoading: followStatusLoading } = useFollow(
+    entity.id,
+    followTargetType
+  )
 
   const handleClose = () => {}
 
@@ -412,6 +420,9 @@ export function EntityHoverCard({
                   <FollowButton
                     entityId={entity.id}
                     targetType={type === 'author' ? 'author' : 'publisher'}
+                    isFollowing={isFollowingEntity}
+                    onToggle={toggleFollow}
+                    isStatusLoading={followStatusLoading}
                     entityName={entity.name}
                     className="flex-1"
                     size="sm"

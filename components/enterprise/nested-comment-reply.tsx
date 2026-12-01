@@ -129,7 +129,7 @@ export function NestedCommentReply({
           user: {
             id: comment.user_id || user.id,
             name:
-              (user as any)?.name || user.user_metadata?.full_name || user.email || 'Unknown User',
+              (user as any)?.name || (user as any)?.user_metadata?.full_name || user.email || 'Unknown User',
             avatar_url: (user as any)?.avatar_url || null,
           },
           parent_comment_id: comment.parent_comment_id,
@@ -225,8 +225,8 @@ export function NestedCommentReply({
         <div className="flex items-start gap-2">
           <Avatar
             src={(user as any)?.avatar_url || undefined}
-            alt={(user as any)?.name || user.user_metadata?.full_name || user.email}
-            name={(user as any)?.name || user.user_metadata?.full_name || user.email}
+            alt={(user as any)?.name || (user as any)?.user_metadata?.full_name || user.email}
+            name={(user as any)?.name || (user as any)?.user_metadata?.full_name || user.email}
             size="sm"
           />
           <div className="flex-1">

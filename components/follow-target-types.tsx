@@ -1,27 +1,26 @@
-import { useEffect, useState } from 'react'
-import { getFollowTargetTypes, FollowTargetTypeData } from '@/lib/follows'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 
-export function FollowTargetTypes() {
-  const [types, setTypes] = useState<FollowTargetTypeData[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+export interface FollowTargetTypeData {
+  id: string
+  name: string
+  description: string | null
+}
 
-  useEffect(() => {
-    async function loadTypes() {
-      try {
-        const types = await getFollowTargetTypes()
-        setTypes(types)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load follow target types')
-      }
-      setLoading(false)
-    }
-
-    loadTypes()
-  }, [])
-
+/**
+ * Presentational follow-target-type grid. Data (the target types) is owned by
+ * the caller — typically a Convex `listFollowTargetTypes` query — and passed
+ * in via props. No internal data fetching (prop-driven by convention).
+ */
+export function FollowTargetTypes({
+  types,
+  loading = false,
+  error,
+}: {
+  types: FollowTargetTypeData[]
+  loading?: boolean
+  error?: string | null
+}) {
   if (loading) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

@@ -20,6 +20,9 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { formatDistanceToNow } from 'date-fns';
 import { useState, useEffect, useRef } from 'react';
+import { useMutation } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+import { useIsFollowing } from '@/lib/follow-client';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { useButtonOverflow } from '@/hooks/use-button-overflow';
@@ -57,6 +60,9 @@ export function ShelfCard({
   const [booksInCommon, setBooksInCommon] = useState<number | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isFollowLoading, setIsFollowLoading] = useState(false);
+  const convexFollow = useMutation(api.mutations.follows.followEntity);
+  const convexUnfollow = useMutation(api.mutations.follows.unfollowEntity);
+  const convexFollowStatus = useIsFollowing(shelf.id, 'custom_shelf');
   const quickActionsRef = useRef<HTMLDivElement>(null);
   const isCompact = useButtonOverflow(quickActionsRef, 350, false);
 
@@ -64,24 +70,11 @@ export function ShelfCard({
     if (!isOwnEntity && shelf.isPublic && user) {
       // Fetch books in common
       fetchBooksInCommon();
-      // Check follow status
-      checkFollowStatus();
+      // Follow status comes from Convex (reactive)
+      setIsFollowing(convexFollowStatus?.isFollowing ?? false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shelf.id, user?.id, isOwnEntity, shelf.isPublic]);
-
-  const checkFollowStatus = async () => {
-    if (!user) return;
-    try {
-      const response = await fetch(`/api/follow?entityId=${shelf.id}&targetType=custom_shelf`);
-      if (response.ok) {
-        const data = await response.json();
-        setIsFollowing(data.isFollowing || false);
-      }
-    } catch (error) {
-      console.error('Error checking follow status:', error);
-    }
-  };
+  }, [shelf.id, user?.id, isOwnEntity, shelf.isPublic, convexFollowStatus]);
 
   const handleFollow = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -96,20 +89,11 @@ export function ShelfCard({
 
     setIsFollowLoading(true);
     try {
-      const method = isFollowing ? 'DELETE' : 'POST';
-      const response = await fetch('/api/follow', {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          entityId: shelf.id,
-          targetType: 'custom_shelf',
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to update follow status');
+      if (isFollowing) {
+        await convexUnfollow({ followingId: shelf.id, targetType: 'custom_shelf' });
+      } else {
+        await convexFollow({ followingId: shelf.id, targetType: 'custom_shelf' });
       }
-
       setIsFollowing(!isFollowing);
       toast({
         title: isFollowing ? 'Unfollowed shelf' : 'Following shelf',

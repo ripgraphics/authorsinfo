@@ -1,5 +1,7 @@
 import { Suspense } from 'react'
 import { Book, User, Building2, Star } from 'lucide-react'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import { StatCard } from '@/components/admin/stat-card'
 import { BarChart as BarChartComponent } from '@/components/admin/bar-chart'
 import { ProgressList } from '@/components/admin/progress-list'
@@ -8,19 +10,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  getContentStats,
-  getRecentContent,
-  getContentGrowthTrends,
-  getPopularContent,
-  getUserEngagementMetrics,
-  getSystemHealthMetrics,
-} from '@/app/actions/admin-dashboard'
 
 export const dynamic = 'force-dynamic'
 
 async function ContentStatsSection() {
-  const stats = await getContentStats()
+  const stats = await fetchQuery(api.queries.admin.getContentStats, {})
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -64,7 +58,7 @@ async function ContentStatsSection() {
 }
 
 async function ContentGrowthSection() {
-  const { bookGrowth, authorGrowth } = await getContentGrowthTrends()
+  const { bookGrowth, authorGrowth } = await fetchQuery(api.queries.admin.getContentGrowthTrends, {})
 
   const bookData = bookGrowth.map((item) => ({
     label: item.month,
@@ -95,17 +89,17 @@ async function ContentGrowthSection() {
 }
 
 async function PopularContentSection() {
-  const { topRatedBooks, mostReviewedBooks, prolificAuthors } = await getPopularContent()
+  const { topRatedBooks, mostReviewedBooks, prolificAuthors } = await fetchQuery(api.queries.admin.getPopularContent, {})
 
   const topRatedData = topRatedBooks.map((book) => ({
     label: book.title.length > 20 ? book.title.substring(0, 20) + '...' : book.title,
-    value: Number(book.average_rating) || 0,
-    max: 5, // Max rating is 5
+    value: Number(book.averageRating) || 0,
+    max: 5,
   }))
 
   const mostReviewedData = mostReviewedBooks.map((book) => ({
     label: book.title.length > 20 ? book.title.substring(0, 20) + '...' : book.title,
-    value: Number(book.review_count) || 0,
+    value: Number(book.reviewCount) || 0,
   }))
 
   const prolificAuthorsData = prolificAuthors.map((author) => ({
@@ -138,7 +132,7 @@ async function PopularContentSection() {
 }
 
 async function UserEngagementSection() {
-  const { readingChallenges, readingStatusCounts, reviewStats } = await getUserEngagementMetrics()
+  const { readingChallenges, readingStatusCounts, reviewStats } = await fetchQuery(api.queries.admin.getUserEngagementMetrics, {})
 
   const readingStatusData = readingStatusCounts.map((item) => ({
     label:
@@ -215,13 +209,13 @@ async function UserEngagementSection() {
 }
 
 async function RecentActivitySection() {
-  const { recentBooks, recentAuthors, recentPublishers } = await getRecentContent()
+  const { recentBooks, recentAuthors, recentPublishers } = await fetchQuery(api.queries.admin.getRecentContent, {})
 
   const bookItems = recentBooks.map((book) => ({
     id: book.id,
     title: book.title,
     subtitle: 'New book added',
-    timestamp: book.created_at,
+    timestamp: book.createdAt,
     icon: <Book className="h-4 w-4" />,
   }))
 
@@ -229,7 +223,7 @@ async function RecentActivitySection() {
     id: author.id,
     title: author.name,
     subtitle: 'New author added',
-    timestamp: author.created_at,
+    timestamp: author.createdAt,
     icon: <User className="h-4 w-4" />,
   }))
 
@@ -237,7 +231,7 @@ async function RecentActivitySection() {
     id: publisher.id,
     title: publisher.name,
     subtitle: 'New publisher added',
-    timestamp: publisher.created_at,
+    timestamp: publisher.createdAt,
     icon: <Building2 className="h-4 w-4" />,
   }))
 
@@ -259,7 +253,7 @@ async function RecentActivitySection() {
 }
 
 async function SystemHealthSection() {
-  const result = await getSystemHealthMetrics()
+  const result = await fetchQuery(api.queries.admin.getSystemHealthMetrics, {})
   const storage = result.storage
   const typedErrorLogs: Array<{ id: string; error_message: string; created_at: string }> =
     (result.errorLogs || []) as Array<{ id: string; error_message: string; created_at: string }>

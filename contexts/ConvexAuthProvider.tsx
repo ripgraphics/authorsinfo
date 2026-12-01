@@ -1,21 +1,30 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ConvexProvider } from 'convex/react'
+import { ConvexAuthProvider as AuthProvider } from '@convex-dev/auth/react'
 import { convex } from '../lib/convex-client'
+import { api } from '../convex/_generated/api'
 
 interface ConvexAuthProviderProps {
   children: ReactNode
 }
 
 /**
- * ConvexAuthProvider wraps ConvexProvider to integrate with Supabase Auth.
- * This is a client component that provides Convex context to the app.
+ * ConvexAuthProvider wires the Convex client to Convex Auth v2.
+ * Replaces Supabase Auth: tokens are minted by the auth component and
+ * refreshed automatically by the provider.
  */
 export function ConvexAuthProvider({ children }: ConvexAuthProviderProps) {
   return (
-    <ConvexProvider client={convex}>
+    <AuthProvider
+      client={convex}
+      api={{
+        refreshSession: api.auth.refreshSession,
+        signOut: api.auth.signOut,
+        isAuthenticated: api.auth.isAuthenticated,
+      }}
+    >
       {children}
-    </ConvexProvider>
+    </AuthProvider>
   )
 }

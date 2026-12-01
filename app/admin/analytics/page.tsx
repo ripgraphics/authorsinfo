@@ -1,33 +1,19 @@
-import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
+import { fetchQuery } from 'convex/nextjs';
+import { api } from '@/convex/_generated/api';
 import { AdminAnalyticsDashboard } from './client';
 
 export default async function AdminAnalyticsPage() {
-  const supabase = createClient();
+  // Check admin role via Convex
+  const isAdmin = await fetchQuery(api.queries.admin.isAdmin, {});
 
-  // Check authentication
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  if (!isAdmin) {
     redirect('/login');
-  }
-
-  // Check admin role
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single();
-
-  if (!profile || (profile.role !== 'admin' && profile.role !== 'super_admin')) {
-    redirect('/');
   }
 
   return (
     <div className="container mx-auto py-8">
-      <AdminAnalyticsDashboard userId={user.id} />
+      <AdminAnalyticsDashboard userId="" />
     </div>
   );
 }

@@ -316,7 +316,7 @@ export function EnterpriseEngagementActions({
             created_at: new Date().toISOString(),
             user: {
               id: user?.id || '',
-              name: (user as any)?.name || user?.user_metadata?.full_name || user?.email || 'User',
+              name: (user as any)?.name || (user as any)?.user_metadata?.full_name || user?.email || 'User',
               avatar_url: (user as any)?.avatar_url || null,
             },
           })
@@ -641,7 +641,7 @@ export function EnterpriseEngagementActions({
           <div className="engagement-comment-avatar flex-shrink-0">
             <Avatar
               src={(user as any)?.avatar_url || undefined}
-              name={(user as any)?.name || user?.user_metadata?.full_name || user?.email || 'User'}
+              name={(user as any)?.name || (user as any)?.user_metadata?.full_name || user?.email || 'User'}
               size="sm"
               className="w-8 h-8"
             />

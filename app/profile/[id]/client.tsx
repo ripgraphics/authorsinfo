@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/select'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/hooks/use-toast'
+import { useIsFollowing } from '@/lib/follow-client'
 import { EntityPhotoAlbums } from '@/components/user-photo-albums'
 import { FriendList } from '@/components/friend-list'
 import { FollowersList } from '@/components/followers-list'
@@ -99,6 +100,7 @@ export function ClientProfilePage({
   const [activeTab, setActiveTab] = useState('timeline')
   const [isFollowing, setIsFollowing] = useState(false)
   const [isLoadingFollow, setIsLoadingFollow] = useState(false)
+  const convexFollowStatus = useIsFollowing(params.id, 'user')
 
   // Note: Permalink redirect is handled on the server side in page.tsx
   // No need for client-side redirect as the server already resolves permalinks to UUIDs
@@ -114,27 +116,14 @@ export function ClientProfilePage({
     }
   }, [searchParams])
 
-  // Check follow status on mount
+  // Check follow status on mount (Convex, reactive)
   React.useEffect(() => {
-    const checkFollowStatus = async () => {
-      if (!authUser) {
-        setIsFollowing(false)
-        return
-      }
-      try {
-        const response = await fetch(`/api/follow?entityId=${params.id}&targetType=user`)
-        if (response.ok) {
-          const data = await response.json()
-          setIsFollowing(data.isFollowing)
-        } else if (response.status === 401) {
-          setIsFollowing(false)
-        }
-      } catch (error) {
-        setIsFollowing(false)
-      }
+    if (!authUser) {
+      setIsFollowing(false)
+      return
     }
-    checkFollowStatus()
-  }, [authUser, params.id])
+    setIsFollowing(convexFollowStatus?.isFollowing ?? false)
+  }, [authUser, convexFollowStatus])
 
   // Follow/unfollow handler
   const handleFollow = () => {

@@ -16,6 +16,31 @@ export const getEventRegistrations = query({
 })
 
 /**
+ * Get featured events
+ */
+export const getFeaturedEvents = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const now = Date.now()
+    const limit = args.limit ?? 4
+    const allEvents = await ctx.db.query('events').collect()
+    return allEvents
+      .filter((e: any) => e.status === 'published' && e.visibility === 'public')
+      .filter((e: any) => e.featured === true)
+      .filter((e: any) => {
+        const endDate = e.end_date ?? e.endDate ?? e.endAt
+        return endDate ? new Date(endDate).getTime() >= now : true
+      })
+      .sort((a: any, b: any) => {
+        const aDate = a.start_date ?? a.startDate ?? a.startAt
+        const bDate = b.start_date ?? b.startDate ?? b.startAt
+        return new Date(aDate).getTime() - new Date(bDate).getTime()
+      })
+      .slice(0, limit)
+  },
+})
+
+/**
  * Get events by type and date range
  */
 export const listEvents = query({

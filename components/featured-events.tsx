@@ -5,7 +5,7 @@ import EventCard from './event-card'
 import { cn } from '@/lib/utils'
 
 export default async function FeaturedEvents() {
-  const events = await getFeaturedEvents(3)
+  const events: any[] = await getFeaturedEvents(3)
 
   if (!events || events.length === 0) {
     return null

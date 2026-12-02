@@ -42,6 +42,7 @@ import type * as queries_events from "../queries/events.js";
 import type * as queries_follows from "../queries/follows.js";
 import type * as queries_friends from "../queries/friends.js";
 import type * as queries_groups from "../queries/groups.js";
+import type * as queries_messages from "../queries/messages.js";
 import type * as queries_notifications from "../queries/notifications.js";
 import type * as queries_photos from "../queries/photos.js";
 import type * as queries_publisherList from "../queries/publisherList.js";
@@ -98,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   "queries/follows": typeof queries_follows;
   "queries/friends": typeof queries_friends;
   "queries/groups": typeof queries_groups;
+  "queries/messages": typeof queries_messages;
   "queries/notifications": typeof queries_notifications;
   "queries/photos": typeof queries_photos;
   "queries/publisherList": typeof queries_publisherList;

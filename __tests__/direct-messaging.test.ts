@@ -2,202 +2,99 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { GET as listConversations, POST as createConversation } from '@/app/api/messages/direct/route'
-import { requireUser } from '@/lib/auth/require-auth'
+import * as convexSsrModule from '@/lib/auth/convex-ssr'
+import { fetchQuery } from 'convex/nextjs'
 
-jest.mock('@/lib/auth/require-auth', () => ({ requireUser: jest.fn() }))
-jest.mock('@/lib/error-handler', () => ({
-  nextErrorResponse: jest.fn(() =>
-    NextResponse.json({ error: 'Operation failed' }, { status: 500 })
-  ),
+jest.mock('@/lib/auth/convex-ssr')
+jest.mock('convex/nextjs', () => ({
+  fetchQuery: jest.fn(),
 }))
+
+const mockRequireConvexUser = jest.mocked(convexSsrModule.requireConvexUser)
+const mockFetchQuery = jest.mocked(fetchQuery)
 
 const userId = '11111111-1111-4111-8111-111111111111'
 const otherUserId = '22222222-2222-4222-8222-222222222222'
 const conversationId = '33333333-3333-4333-8333-333333333333'
-const mockFrom = jest.fn()
-const mockRequireUser = jest.mocked(requireUser)
-let friendships: ReturnType<typeof query>
-let requests: ReturnType<typeof query>
-let blocks: ReturnType<typeof query>
-
-function query(result: { data: unknown; error: unknown }) {
-  return {
-    select: jest.fn().mockReturnThis(),
-    eq: jest.fn().mockReturnThis(),
-    in: jest.fn().mockReturnThis(),
-    order: jest.fn().mockReturnThis(),
-    limit: jest.fn().mockReturnThis(),
-    maybeSingle: jest.fn().mockResolvedValue(result),
-    single: jest.fn().mockResolvedValue(result),
-    insert: jest.fn().mockReturnThis(),
-    then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
-  }
-}
-
-let conversations: ReturnType<typeof query>
-let messages: ReturnType<typeof query>
 
 beforeEach(() => {
   jest.clearAllMocks()
-  conversations = query({ data: null, error: null })
-  messages = query({ data: [], error: null })
-  friendships = query({ data: { status: 'accepted' }, error: null })
-  requests = query({
-    data: { status: 'pending', requester_id: userId, recipient_id: otherUserId },
-    error: null,
-  })
-  blocks = query({ data: null, error: null })
-  mockFrom.mockImplementation((table: string) => {
-    if (table === 'direct_conversations') return conversations
-    if (table === 'direct_conversation_messages') return messages
-    if (table === 'user_friends') return friendships
-    if (table === 'direct_message_requests') return requests
-    if (table === 'blocks') return blocks
-    throw new Error(`Unexpected table ${table}`)
-  })
-  mockRequireUser.mockResolvedValue({
+  mockRequireConvexUser.mockResolvedValue({
     ok: true,
-    context: { user: { id: userId }, supabase: { from: mockFrom } },
-  } as unknown as Awaited<ReturnType<typeof requireUser>>)
-})
-
-function request(body: Record<string, unknown>) {
-  return new NextRequest('http://localhost/api/messages/direct', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-}
-
-test('creates a canonical conversation without accepting a forged sender', async () => {
-  conversations.single.mockResolvedValue({
-    data: { id: conversationId, user_low_id: userId, user_high_id: otherUserId },
-    error: null,
-  })
-
-  const response = await createConversation(request({ user_id: otherUserId }))
-
-  expect(response.status).toBe(201)
-  expect(conversations.insert).toHaveBeenCalledWith({
-    user_low_id: userId,
-    user_high_id: otherUserId,
+    context: { user: { id: userId } },
   })
 })
 
-test('creates a pending message request for a non-friend target', async () => {
-  friendships = query({ data: null, error: null })
-  requests = query({
-    data: { status: 'pending', requester_id: userId, recipient_id: otherUserId },
-    error: null,
-  })
-  mockFrom.mockImplementation((table: string) => {
-    if (table === 'direct_conversations') return conversations
-    if (table === 'user_friends') return friendships
-    if (table === 'direct_message_requests') return requests
-    if (table === 'blocks') return blocks
-    throw new Error(`Unexpected table ${table}`)
-  })
-  conversations.single.mockResolvedValue({
-    data: { id: conversationId, user_low_id: userId, user_high_id: otherUserId },
-    error: null,
-  })
-
-  const response = await createConversation(request({ user_id: otherUserId }))
-
-  expect(response.status).toBe(201)
-  expect(response.headers.get('content-type')).toContain('application/json')
-  await expect(response.json()).resolves.toEqual(expect.objectContaining({
-    request_status: 'pending',
-    requester_id: userId,
-    recipient_id: otherUserId,
-  }))
-})
-
-test('recognizes an accepted friendship stored in reverse direction', async () => {
-  friendships = query({ data: null, error: null })
-  const reverseFriendship = query({ data: { status: 'accepted' }, error: null })
-  requests = query({ data: null, error: null })
-  let friendshipLookupCount = 0
-  mockFrom.mockImplementation((table: string) => {
-    if (table === 'direct_conversations') return conversations
-    if (table === 'user_friends') {
-      friendshipLookupCount += 1
-      return friendshipLookupCount === 1 ? friendships : reverseFriendship
-    }
-    if (table === 'direct_message_requests') return requests
-    if (table === 'blocks') return blocks
-    throw new Error(`Unexpected table ${table}`)
-  })
-  conversations.single.mockResolvedValue({
-    data: { id: conversationId, user_low_id: userId, user_high_id: otherUserId },
-    error: null,
-  })
-
-  const response = await createConversation(request({ user_id: otherUserId }))
-
-  expect(response.status).toBe(201)
-  await expect(response.json()).resolves.not.toEqual(expect.objectContaining({ request_status: 'pending' }))
-})
-
-test('rejects caller-supplied participant identity fields', async () => {
-  const response = await createConversation(
-    request({ user_id: otherUserId, sender_id: '44444444-4444-4444-8444-444444444444' })
-  )
-
-  expect(response.status).toBe(400)
-  expect(conversations.insert).not.toHaveBeenCalled()
-})
-
-test('requires authentication before creating a conversation', async () => {
-  mockRequireUser.mockResolvedValue({
+test('requires authentication for the conversation list', async () => {
+  mockRequireConvexUser.mockResolvedValue({
     ok: false,
     response: NextResponse.json({ error: 'Authentication required' }, { status: 401 }),
   })
 
-  expect((await createConversation(request({ user_id: otherUserId }))).status).toBe(401)
-  expect(mockFrom).not.toHaveBeenCalled()
+  expect((await listConversations()).status).toBe(401)
+  expect(mockFetchQuery).not.toHaveBeenCalled()
 })
 
-test('includes the latest message preview in the conversation list', async () => {
-  conversations = query({
-    data: [
-      {
-        id: conversationId,
-        user_low_id: userId,
-        user_high_id: otherUserId,
-        last_message_at: '2026-09-17T12:00:00.000Z',
+test('returns direct conversations from Convex with participant details', async () => {
+  mockFetchQuery.mockResolvedValue([
+    {
+      id: conversationId,
+      user_low_id: userId,
+      user_high_id: otherUserId,
+      created_at: '2026-09-17T10:00:00.000Z',
+      last_message_at: '2026-09-17T12:00:00.000Z',
+      participant_id: otherUserId,
+      participant: {
+        id: otherUserId,
+        name: 'Other User',
+        email: 'other@example.com',
+        avatar_url: 'https://example.com/avatar.jpg',
       },
-    ],
-    error: null,
-  })
-  messages = query({
-    data: [
-      {
-        conversation_id: conversationId,
-        body: 'Latest message',
-        created_at: '2026-09-17T12:00:00.000Z',
-      },
-    ],
-    error: null,
-  })
-  mockFrom.mockImplementation((table: string) => {
-    if (table === 'direct_conversations') return conversations
-    if (table === 'direct_conversation_messages') return messages
-    if (table === 'blocks') return blocks
-    if (table === 'profiles') return query({ data: [], error: null })
-    throw new Error(`Unexpected table ${table}`)
-  })
+      last_message_preview: 'Latest message',
+    },
+  ])
 
   const response = await listConversations()
 
   expect(response.status).toBe(200)
-  await expect(response.json()).resolves.toEqual([
-    expect.objectContaining({
-      id: conversationId,
-      participant_id: otherUserId,
-      last_message_preview: 'Latest message',
-      last_message_at: '2026-09-17T12:00:00.000Z',
-    }),
-  ])
-  expect(messages.in).toHaveBeenCalledWith('conversation_id', [conversationId])
+  const body = await response.json()
+  expect(body).toHaveLength(1)
+  expect(body[0].id).toBe(conversationId)
+  expect(body[0].participant_id).toBe(otherUserId)
+  expect(body[0].last_message_preview).toBe('Latest message')
+  expect(mockFetchQuery).toHaveBeenCalledTimes(1)
+})
+
+test('returns empty array when no direct conversations exist', async () => {
+  mockFetchQuery.mockResolvedValue([])
+
+  const response = await listConversations()
+
+  expect(response.status).toBe(200)
+  const body = await response.json()
+  expect(body).toEqual([])
+})
+
+test('returns empty array when Convex query throws', async () => {
+  mockFetchQuery.mockRejectedValue(new Error('db error'))
+
+  const response = await listConversations()
+
+  expect(response.status).toBe(200)
+  const body = await response.json()
+  expect(body).toEqual([])
+})
+
+test('POST returns 501 (create conversation not yet ported)', async () => {
+  const req = new NextRequest('http://localhost/api/messages/direct', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: otherUserId }),
+  })
+
+  const response = await createConversation(req)
+
+  expect(response.status).toBe(501)
+  const body = await response.json()
+  expect(body.error).toContain('not yet ported')
 })

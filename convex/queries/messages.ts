@@ -182,7 +182,7 @@ export const getDirectConversations = query({
         .filter(q => q.eq(q.field('conversation_id'), conv._id))
         .order('desc')
         .take(3)
-      const preview = ((msgs[0] as unknown as Record<string, unknown>)?.body as string ?? null) ?? null
+      const preview = (msgs[0] as unknown as { body?: string } | null)?.body ?? null
 
       results.push({
         id: conv._id as string,

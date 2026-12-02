@@ -49,6 +49,7 @@ import type * as queries_publishers from "../queries/publishers.js";
 import type * as queries_readingProgress from "../queries/readingProgress.js";
 import type * as queries_reviews from "../queries/reviews.js";
 import type * as queries_shelves from "../queries/shelves.js";
+import type * as queries_timeline from "../queries/timeline.js";
 import type * as queries_users from "../queries/users.js";
 import type * as seed_dev from "../seed_dev.js";
 import type * as shared_follows from "../shared/follows.js";
@@ -104,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   "queries/readingProgress": typeof queries_readingProgress;
   "queries/reviews": typeof queries_reviews;
   "queries/shelves": typeof queries_shelves;
+  "queries/timeline": typeof queries_timeline;
   "queries/users": typeof queries_users;
   seed_dev: typeof seed_dev;
   "shared/follows": typeof shared_follows;

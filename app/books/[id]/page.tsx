@@ -7,7 +7,7 @@ import { PageBanner } from '@/components/page-banner'
 import { isFeatureEnabled } from '@/lib/feature-flags'
 import { ClientBookPage } from './client'
 import { getFollowers, getFollowersCount, getMutualFriendsCount } from '@/lib/follows-server'
-import { createServerComponentClientAsync } from '@/lib/supabase/client-helper'
+import { transformConvexBookToSupabase, transformConvexAuthorToSupabase } from '@/lib/convex-transforms'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -233,11 +233,11 @@ export default async function BookPage({ params }: BookPageProps) {
     redirect('/books/add')
   }
 
-  const supabase = await createServerComponentClientAsync()
+  // Get current user ID via Convex auth query
   let currentUserId: string | null = null
   try {
-    const { data: { user } } = await supabase.auth.getUser()
-    currentUserId = user?.id || null
+    const currentUser = await fetchQuery(api.auth.getCurrentUser, {})
+    currentUserId = currentUser?.supabaseId ?? currentUser?.userId ?? null
   } catch (error) {
     currentUserId = null
   }

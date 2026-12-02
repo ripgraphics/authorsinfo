@@ -1,10 +1,10 @@
-import { createServerComponentClientAsync } from '@/lib/supabase/client-helper'
 import { notFound, redirect } from 'next/navigation'
-import { supabaseAdmin } from '@/lib/supabase'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import type { Group } from '@/types/group'
 import { ClientGroupPage } from './client'
 import { getFollowers, getFollowersCount } from '@/lib/follows-server'
-import { createClient } from '@/lib/supabase-server'
+import { convexServer } from '@/lib/convex-server'
 
 interface GroupPageProps {
   params: Promise<{
@@ -12,127 +12,38 @@ interface GroupPageProps {
   }>
 }
 
-async function getGroup(id: string) {
+async function getGroup(id: string): Promise<Group | null> {
   try {
-    console.log('Fetching group with ID:', id)
-
-    const { data: group, error } = await supabaseAdmin
-      .from('groups')
-      .select(
-        `
-        *
-      `
-      )
-      .eq('id', id)
-      .single()
-
-    if (error) {
-      console.error('Error fetching group:', error)
-      console.error('Error details:', {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      })
-      return null
-    }
-
-    console.log('Group fetched successfully:', group ? 'Found' : 'Not found')
-    return group as Group
+    const group = await convexServer.query(api.queries.groups.getGroup, { id })
+    if (!group) return null
+    return {
+      id: (group as any).supabaseId ?? (group as any)._id,
+      name: (group as any).name ?? '',
+      description: (group as any).description ?? null,
+      is_private: (group as any).isPrivate ?? false,
+      cover_image_url: (group as any).coverImageUrl ?? null,
+      avatar_url: (group as any).avatarUrl ?? null,
+      created_at: new Date((group as any).createdAt ?? Date.now()).toISOString(),
+    } as Group
   } catch (error) {
-    console.error('Unexpected error fetching group:', error)
+    console.error('Error fetching group:', error)
     return null
   }
 }
 
 async function getGroupMembers(groupId: string) {
   try {
-    // Get group members
-    const { data: members, error } = await supabaseAdmin
-      .from('group_members')
-      .select(
-        `
-        user_id,
-        status,
-        joined_at
-      `
-      )
-      .eq('group_id', groupId)
-      .eq('status', 'active')
-      .order('joined_at', { ascending: false })
-
-    if (error) {
-      console.error('Error fetching group members:', error)
-      return []
-    }
-
-    if (!members || members.length === 0) {
-      return []
-    }
-
-    // Get user IDs from members
-    const memberIds = members.map((member: any) => member.user_id)
-
-    // Fetch user details from users table and profiles (same pattern as getFollowers)
-    const [usersResult, profilesResult] = await Promise.all([
-      supabaseAdmin.from('users').select('id, name, email').in('id', memberIds),
-      supabaseAdmin.from('profiles').select('user_id, avatar_image_id').in('user_id', memberIds),
-    ])
-
-    const users = usersResult.data || []
-    const profiles = profilesResult.data || []
-
-    // Create profile map by user_id
-    const profileMap = new Map(profiles.map((p: any) => [p.user_id, p]))
-
-    // Get unique avatar_image_ids
-    const avatarImageIds = Array.from(
-      new Set(profiles.map((p: any) => p.avatar_image_id).filter(Boolean))
-    )
-
-    // Fetch avatar URLs from images table
-    let avatarImageMap = new Map()
-    if (avatarImageIds.length > 0) {
-      const { data: images } = await supabaseAdmin
-        .from('images')
-        .select('id, url')
-        .in('id', avatarImageIds)
-
-      if (images) {
-        avatarImageMap = new Map(images.map((img: any) => [img.id, img.url]))
-      }
-    }
-
-    // Create a map of user data for quick lookup
-    const userMap = new Map()
-    users.forEach((user: any) => {
-      const profile = profileMap.get((user as any).id)
-      const avatarImageId = (profile as any)?.avatar_image_id
-      const avatarUrl = avatarImageId ? avatarImageMap.get(avatarImageId) : null
-
-      userMap.set((user as any).id, {
-        id: (user as any).id,
-        name: (user as any).name || 'Unknown User',
-        email: (user as any).email || 'unknown@email.com',
-        avatar_url: avatarUrl,
-      })
-    })
-
-    // Map members to include user data
-    return members.map((member: any) => {
-      const userData = userMap.get(member.user_id) || {
-        id: member.user_id,
-        name: 'Unknown User',
-        email: 'unknown@email.com',
-        avatar_url: null,
-      }
-      return {
-        user_id: member.user_id,
-        status: member.status,
-        joined_at: member.joined_at,
-        user: userData,
-      }
-    })
+    const members = await convexServer.query(api.queries.groups.getGroupMembers, { groupId })
+    return members.map((m: any) => ({
+      id: m.userId,
+      name: m.user?.name ?? 'Unknown User',
+      avatar: m.user?.avatarUrl ?? null,
+      role: 'member' as const,
+      joined_at: m.joinedAt ? new Date(m.joinedAt).toISOString() : '',
+      status: m.status ?? 'active',
+      user_id: m.userId,
+      user: m.user ?? null,
+    }))
   } catch (error) {
     console.error('Error fetching group members:', error)
     return []
@@ -141,46 +52,12 @@ async function getGroupMembers(groupId: string) {
 
 async function getGroupBooks(groupId: string) {
   try {
-    const { data: groupBooks, error } = await supabaseAdmin
-      .from('group_books')
-      .select(
-        `
-        book_id,
-        added_at
-      `
-      )
-      .eq('group_id', groupId)
-      .order('added_at', { ascending: false })
-
-    if (error) {
-      console.error('Error fetching group books:', error)
-      return []
-    }
-
-    if (!groupBooks || groupBooks.length === 0) {
-      return []
-    }
-
-    // Get book details for each group book
-    const bookIds = groupBooks.map((gb) => gb.book_id)
-    const { data: books, error: booksError } = await supabaseAdmin
-      .from('books')
-      .select(
-        `
-        id,
-        title,
-        cover_image:cover_image_id(id, url, alt_text),
-        original_image_url
-      `
-      )
-      .in('id', bookIds)
-
-    if (booksError) {
-      console.error('Error fetching books:', booksError)
-      return []
-    }
-
-    return books || []
+    const books = await convexServer.query(api.queries.groups.getGroupBooks, { groupId })
+    return books.map((b: any) => ({
+      id: b._id,
+      title: b.title ?? '',
+      coverImage: b.coverUrl ? { url: b.coverUrl } : undefined,
+    }))
   } catch (error) {
     console.error('Error fetching group books:', error)
     return []
@@ -189,63 +66,22 @@ async function getGroupBooks(groupId: string) {
 
 async function getGroupDiscussions(groupId: string) {
   try {
-    const { data: discussions, error } = await supabaseAdmin
-      .from('discussions')
-      .select(
-        `
-        id,
-        title,
-        content,
-        created_at,
-        user_id
-      `
-      )
-      .eq('group_id', groupId)
-      .order('created_at', { ascending: false })
-      .limit(10)
-
-    if (error) {
-      console.error('Error fetching group discussions:', error)
-      return []
-    }
-
-    // Get user details for each discussion
-    const discussionsWithDetails = []
-    for (const discussion of discussions || []) {
-      try {
-        const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(
-          discussion.user_id
-        )
-        if (!userError && userData.user) {
-          discussionsWithDetails.push({
-            ...discussion,
-            user: {
-              id: userData.user.id,
-              name:
-                userData.user.user_metadata?.name ||
-                userData.user.user_metadata?.full_name ||
-                'Unknown User',
-              email: userData.user.email || 'unknown@email.com',
-              avatar_url: userData.user.user_metadata?.avatar_url || null,
-            },
-          })
-        }
-      } catch (error) {
-        console.error('Error fetching user details for discussion:', discussion.user_id, error)
-        // Add discussion with fallback data
-        discussionsWithDetails.push({
-          ...discussion,
-          user: {
-            id: discussion.user_id,
-            name: 'Unknown User',
-            email: 'unknown@email.com',
-            avatar_url: null,
-          },
-        })
-      }
-    }
-
-    return discussionsWithDetails
+    const discussions = await convexServer.query(api.queries.discussions.listDiscussions, { groupId, limit: 10 })
+    return discussions.map((d: any) => ({
+      id: d._id,
+      title: d.title ?? '',
+      author: d.authorId ?? 'Unknown',
+      authorAvatar: '',
+      replies: 0,
+      lastReply: '',
+      isPinned: false,
+      content: d.content ?? '',
+      views: 0,
+      likes: 0,
+      created_at: d.createdAt ? new Date(d.createdAt).toISOString() : '',
+      user_id: d.authorId ?? '',
+      user: { id: d.authorId ?? '', name: 'Unknown', email: '', avatar_url: null },
+    }))
   } catch (error) {
     console.error('Error fetching group discussions:', error)
     return []
@@ -254,68 +90,23 @@ async function getGroupDiscussions(groupId: string) {
 
 async function getGroupActivities(groupId: string) {
   try {
-    const { data: activities, error } = await supabaseAdmin
-      .from('activity_stream')
-      .select(
-        `
-        id,
-        activity_type,
-        created_at,
-        metadata,
-        user_id,
-        entity_id,
-        entity_type
-      `
-      )
-      .eq('entity_id', groupId)
-      .eq('entity_type', 'group')
-      .order('created_at', { ascending: false })
-      .limit(20)
-
-    if (error) {
-      console.error('Error fetching group activities:', error)
-      return []
-    }
-
-    // Get user details for each activity
-    const activitiesWithDetails = []
-    for (const activity of activities || []) {
-      try {
-        const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(
-          activity.user_id
-        )
-        if (!userError && userData.user) {
-          activitiesWithDetails.push({
-            ...activity,
-            data: activity.metadata,
-            user: {
-              id: userData.user.id,
-              name:
-                userData.user.user_metadata?.name ||
-                userData.user.user_metadata?.full_name ||
-                'Unknown User',
-              email: userData.user.email || 'unknown@email.com',
-              avatar_url: userData.user.user_metadata?.avatar_url || null,
-            },
-          })
-        }
-      } catch (error) {
-        console.error('Error fetching user details for activity:', activity.user_id, error)
-        // Add activity with fallback data
-        activitiesWithDetails.push({
-          ...activity,
-          data: activity.metadata,
-          user: {
-            id: activity.user_id,
-            name: 'Unknown User',
-            email: 'unknown@email.com',
-            avatar_url: null,
-          },
-        })
-      }
-    }
-
-    return activitiesWithDetails
+    const activities = await convexServer.query(api.queries.activities.getGroupActivities, { groupId, limit: 20 })
+    return activities.map((a: any) => ({
+      id: a._id,
+      type: (a.activityType ?? 'added') as any,
+      bookTitle: '',
+      bookAuthor: '',
+      rating: undefined,
+      timeAgo: '',
+      views: 0,
+      likes: 0,
+      replies: 0,
+      activity_type: a.activityType ?? 'added',
+      created_at: a.createdAt ? new Date(a.createdAt).toISOString() : '',
+      data: a.data ?? null,
+      user_id: a.userId ?? '',
+      user: { id: a.userId ?? '', name: 'Unknown', email: '', avatar_url: null },
+    }))
   } catch (error) {
     console.error('Error fetching group activities:', error)
     return []
@@ -346,7 +137,7 @@ function getTimeAgo(date: Date): string {
 
 export default async function GroupPage({ params }: GroupPageProps) {
   const { id } = await params
-  const supabase = await createServerComponentClientAsync()
+  const supabaseId = id
 
   // Special case: if id is "add", redirect to the add page
   if (id === 'add') {
@@ -356,18 +147,17 @@ export default async function GroupPage({ params }: GroupPageProps) {
   try {
     console.log('Starting to fetch group data for ID:', id)
 
-    const group = await getGroup(id)
+    const group = await getGroup(supabaseId)
     if (!group) {
       console.log('Group not found, redirecting to 404')
       notFound()
     }
 
     // Get group image URLs
-    const groupImageUrl = group.cover_image_url || '/placeholder.svg?height=200&width=200'
+    const groupImageUrl = (group as any).cover_image_url || '/placeholder.svg?height=200&width=200'
+    const coverImageUrl = (group as any).cover_image_url || '/placeholder.svg?height=400&width=1200'
 
-    const coverImageUrl = group.cover_image_url || '/placeholder.svg?height=400&width=1200'
-
-    // Fetch related data
+    // Fetch related data in parallel
     const [members, books, discussions, activities, { followers, count: followersCount }] =
       await Promise.all([
         getGroupMembers(id),
@@ -377,10 +167,13 @@ export default async function GroupPage({ params }: GroupPageProps) {
         getGroupFollowers(id),
       ])
 
-    // Get current user for permissions
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+    // Get current user via Convex auth
+    let currentUser = null
+    try {
+      currentUser = await fetchQuery(api.auth.getCurrentUser, {})
+    } catch (error) {
+      // User not authenticated
+    }
 
     return (
       <ClientGroupPage
@@ -396,7 +189,7 @@ export default async function GroupPage({ params }: GroupPageProps) {
         booksCount={books.length}
         discussions={discussions}
         activities={activities}
-        currentUser={user}
+        currentUser={currentUser}
       />
     )
   } catch (error) {

@@ -1,10 +1,10 @@
-﻿import { createServerComponentClientAsync } from '@/lib/supabase/client-helper'
+﻿import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import { notFound } from 'next/navigation'
 import type { Author } from '@/types/database'
 import { ClientAuthorPage } from './client'
 import { getFollowers } from '@/lib/follows-server'
-import { fetchQuery } from 'convex/nextjs'
-import { api } from '@/convex/_generated/api'
+import { transformConvexAuthorToSupabase } from '@/lib/convex-transforms'
 
 interface AuthorPageProps {
   params: Promise<{
@@ -206,12 +206,14 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
     notFound()
   }
 
-  // Get current user ID if logged in
-  const supabase = await createServerComponentClientAsync()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  const currentUserId = user?.id || null
+  // Get current user ID via Convex auth query
+  let currentUserId: string | null = null
+  try {
+    const currentUser = await fetchQuery(api.auth.getCurrentUser, {})
+    currentUserId = currentUser?.supabaseId ?? currentUser?.userId ?? null
+  } catch (error) {
+    currentUserId = null
+  }
 
   // Fetch author images from Convex
   let authorImageUrl = ''

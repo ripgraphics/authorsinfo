@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
-import { createServerComponentClientAsync } from '@/lib/supabase/client-helper'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 
 import { PermalinkSettings } from '@/components/permalink-settings'
 import { BlockedUsersSettings } from '@/components/blocked-users-settings'
@@ -7,25 +8,31 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { User, Link, Shield, Bell, Palette } from 'lucide-react'
 
+async function getCurrentUser() {
+  try {
+    const user = await fetchQuery(api.auth.getCurrentUser, {})
+    return user ?? null
+  } catch {
+    return null
+  }
+}
+
 export default async function SettingsPage() {
-  const supabase = await createServerComponentClientAsync()
+  const user = await getCurrentUser()
 
-  // Get the current user from the session
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser()
-
-  if (error || !user) {
+  if (!user) {
     redirect('/login')
   }
 
-  // Get user data from the database
-  const { data: userData } = await supabase
-    .from('users')
-    .select('name, email, permalink, created_at')
-    .eq('id', user.id)
-    .single()
+  const userId = user.supabaseId ?? user.userId
+
+  // Get user data from Convex
+  let userData
+  try {
+    userData = await fetchQuery(api.queries.users.getUser, { id: userId })
+  } catch {
+    userData = null
+  }
 
   return (
     <div className="container mx-auto py-8 max-w-4xl">
@@ -89,7 +96,7 @@ export default async function SettingsPage() {
                   </div>
                   <div>
                     <label className="text-sm font-medium">User ID</label>
-                    <p className="text-sm text-muted-foreground font-mono">{user.id}</p>
+                    <p className="text-sm text-muted-foreground font-mono">{userId}</p>
                   </div>
                 </div>
               </CardContent>
@@ -98,7 +105,7 @@ export default async function SettingsPage() {
 
           <TabsContent value="permalink" className="space-y-6">
             <PermalinkSettings
-              entityId={user.id}
+              entityId={userId}
               entityType="user"
               currentPermalink={(userData as any)?.permalink}
               entityName={(userData as any)?.name || 'User'}

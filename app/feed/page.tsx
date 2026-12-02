@@ -1,19 +1,24 @@
 import { Suspense } from 'react'
-import { createServerComponentClientAsync } from '@/lib/supabase/client-helper'
 import { redirect } from 'next/navigation'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import { FeedContent } from './feed-content'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 
+async function getCurrentUser() {
+  try {
+    const user = await fetchQuery(api.auth.getCurrentUser, {})
+    return user ?? null
+  } catch {
+    return null
+  }
+}
+
 export default async function FeedPage() {
-  const supabase = await createServerComponentClientAsync()
+  const user = await getCurrentUser()
 
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser()
-
-  if (error || !user) {
+  if (!user) {
     redirect('/login')
   }
 

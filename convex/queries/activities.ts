@@ -161,3 +161,37 @@ export const getActivityEngagement = query({
   },
 })
 
+/**
+ * Get recent activities for a group (from the activity_stream table).
+ */
+export const getGroupActivities = query({
+  args: {
+    groupId: v.string(),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = Math.max(1, Math.min(args.limit ?? 20, 100))
+
+    // Resolve group to its Supabase ID if needed
+    const groupResults = await ctx.db
+      .query('groups')
+      .filter(q => q.or(q.eq(q.field('supabaseId'), args.groupId), q.eq(q.field('_id'), args.groupId)))
+      .take(1)
+    const group = groupResults[0]
+    if (!group) return []
+
+    const supabaseGroupId = group.supabaseId ?? group._id
+
+    const allActivities = await ctx.db
+      .query('posts')
+      .filter(q => q.and(
+        q.eq(q.field('entityId'), supabaseGroupId),
+        q.eq(q.field('entityType'), 'group'),
+      ))
+      .order('desc')
+      .take(500)
+
+    return allActivities.slice(0, limit) as any[]
+  },
+})
+

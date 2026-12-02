@@ -179,7 +179,7 @@ export const getDirectConversations = query({
 
       const msgs = await ctx.db
         .query('direct_conversation_messages')
-        .filter(q => q.eq(q.field('conversation_id'), conv._id))
+        .filter(q => q.eq(q.field('conversation_id'), conv._id as string))
         .order('desc')
         .take(3)
       const preview = (msgs[0] as unknown as { body?: string } | null)?.body ?? null

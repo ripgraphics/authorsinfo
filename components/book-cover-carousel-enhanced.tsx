@@ -38,8 +38,6 @@ interface BookCoverCarouselEnhancedProps {
 const MAX_RETRIES = 3
 const RETRY_DELAY = 1000
 const CACHE_DURATION = 5 * 60 * 1000 // 5 minutes
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 export function BookCoverCarouselEnhanced({
   bookId,
   bookTitle,
@@ -65,11 +63,6 @@ export function BookCoverCarouselEnhanced({
     if (!bookId || typeof bookId !== 'string' || bookId.trim() === '') {
       console.error('❌ Invalid bookId: bookId is required and must be a non-empty string')
       return { isValid: false, error: 'Invalid book ID provided.' }
-    }
-
-    if (!UUID_REGEX.test(bookId)) {
-      console.error('❌ Invalid bookId format:', bookId)
-      return { isValid: false, error: 'Invalid book ID format.' }
     }
 
     // Validate bookTitle

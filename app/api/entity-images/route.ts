@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createRouteHandlerClientAsync } from '@/lib/supabase/client-helper'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 
 // Entity types that match the existing working system
 type EntityType = 'book' | 'author' | 'publisher' | 'user' | 'event'
@@ -37,6 +39,69 @@ export async function GET(request: NextRequest) {
     let entityId = searchParams.get('entityId')
     const entityType = searchParams.get('entityType') as EntityType
     const albumPurpose = searchParams.get('albumPurpose') as AlbumPurpose
+
+    if (entityId) {
+      try {
+        const convexImages =
+          entityType === 'book'
+            ? await fetchQuery(api.queries.bookImages.getBookImages, { bookId: entityId })
+            : await fetchQuery(api.queries.entityImages.getImagesByEntity, {
+                entityId,
+                entityType: entityType || 'book',
+              })
+        if (convexImages && convexImages.length >= 0) {
+          const purposeName =
+            albumPurpose === 'entity_header'
+              ? 'Header Cover Images'
+              : albumPurpose === 'avatar'
+                ? 'Avatar Images'
+                : albumPurpose === 'cover'
+                  ? 'Cover Images'
+                  : albumPurpose === 'gallery'
+                    ? 'Gallery Images'
+                    : albumPurpose === 'posts'
+                      ? 'Post Images'
+                      : null
+
+          const images = convexImages.map((image, index) => ({
+            id: image.id,
+            image_id: image.id,
+            entity_id: entityId,
+            display_order: index,
+            is_cover: albumPurpose === 'cover',
+            is_featured: false,
+            created_at: image.created_at,
+            image,
+            alt_text: image.alt_text ?? null,
+            description: image.caption ?? null,
+          }))
+
+          if (images.length > 0) {
+            return NextResponse.json({
+              success: true,
+              albums: [
+                {
+                  id: `convex-${entityType ?? 'entity'}-${entityId}`,
+                  name: purposeName ?? 'Gallery Images',
+                  entity_id: entityId,
+                  entity_type: entityType,
+                  images,
+                },
+              ],
+            })
+          }
+
+          if (process.env.SUPABASE_OFFLINE === '1') {
+            return NextResponse.json({
+              success: true,
+              albums: [],
+            })
+          }
+        }
+      } catch (convexError) {
+        console.warn('Convex entity image fallback unavailable:', convexError)
+      }
+    }
 
     const supabase = await createRouteHandlerClientAsync()
 

@@ -1,5 +1,8 @@
 'use server'
-import { supabaseAdmin } from '@/lib/supabase/server'
+
+import { requireConvexUser } from '@/lib/auth/convex-ssr'
+import { fetchMutation } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import crypto from 'crypto'
 
 export async function uploadPhoto(
@@ -9,6 +12,9 @@ export async function uploadPhoto(
   albumId?: string
 ) {
   try {
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) throw new Error('Authentication required')
+
     // Get Cloudinary credentials from environment variables
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME
     const apiKey = process.env.CLOUDINARY_API_KEY
@@ -90,71 +96,54 @@ export async function uploadPhoto(
     // Parse response
     const data = await response.json()
 
-    // Create image record in database
-    const { data: imageData, error: imageError } = await supabaseAdmin
-      .from('images')
-      .insert({
-        url: data.secure_url,
-        alt_text: file.name,
-        storage_provider: 'cloudinary',
-        storage_path: `authorsinfo/${entityType}_photos`,
+    // Record image in Convex
+    const recordResult = await fetchMutation(api.mutations.uploads.recordImageUpload, {
+      url: data.secure_url,
+      altText: file.name,
+      storageProvider: 'cloudinary',
+      storagePath: `authorsinfo/${entityType}_photos`,
+      originalFilename: file.name,
+      fileSize: file.size,
+      mimeType: file.type,
+      metadata: {
+        uploaded_at: new Date().toISOString(),
         original_filename: file.name,
         file_size: file.size,
         mime_type: file.type,
-        is_processed: true,
-        processing_status: 'completed',
-      })
-      .select()
-      .single()
+        upload_method: 'cloudinary',
+      },
+    }) as any
 
-    if (imageError) {
-      console.error('Database image insert error:', imageError)
-      throw new Error(`Failed to create image record: ${imageError.message}`)
+    if (!recordResult?.success) {
+      throw new Error('Failed to create image record')
     }
 
+    const imageId = recordResult.image?._id ?? recordResult.image
+
     // Create album image record if albumId is provided
-    if (albumId) {
-      try {
-        // Get the next display order for this album
-        const { data: maxOrderData } = await supabaseAdmin
-          .from('album_images')
-          .select('display_order')
-          .eq('album_id', albumId)
-          .order('display_order', { ascending: false })
-          .limit(1)
-          .single()
-
-        const nextDisplayOrder = maxOrderData?.display_order ? maxOrderData.display_order + 1 : 0
-
-        const { error: albumImageError } = await supabaseAdmin.from('album_images').insert({
-          album_id: albumId,
-          image_id: imageData.id,
-          display_order: nextDisplayOrder,
-          is_cover: false,
-          is_featured: false,
-          metadata: {
-            uploaded_at: new Date().toISOString(),
-            original_filename: file.name,
-            file_size: file.size,
-            mime_type: file.type,
-            upload_method: 'cloudinary',
-          },
-        })
-
-        if (albumImageError) {
-          console.error('Album image insert error:', albumImageError)
-          throw new Error(`Failed to create album image record: ${albumImageError.message}`)
-        }
-      } catch (error) {
-        console.error('Error in album image creation:', error)
-        throw error
-      }
+    let albumImageId: string | undefined
+    if (albumId && imageId) {
+      const albumResult = await fetchMutation(api.mutations.uploads.addAlbumImage, {
+        albumId,
+        imageId,
+        isCover: false,
+        isFeatured: false,
+        metadata: {
+          uploaded_at: new Date().toISOString(),
+          original_filename: file.name,
+          file_size: file.size,
+          mime_type: file.type,
+          upload_method: 'cloudinary',
+        },
+      }) as any
+      albumImageId = albumResult?.albumImage?._id ?? albumResult?.albumImage
     }
 
     return {
       url: data.secure_url,
       publicId: data.public_id,
-      imageId: imageData.id,
+      imageId,
+      albumImageId,
     }
   } catch (error) {
     console.error('Error uploading photo:', error)

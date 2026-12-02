@@ -521,6 +521,72 @@ export const updateGroup = mutation({
 })
 
 /**
+ * Update group settings by groupId — patch the record where groupId matches.
+ */
+export const updateGroupSettings = mutation({
+  args: {
+    groupId: v.string(),
+    settings: v.any(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx, c.auth)
+    if (userId === null) {
+      throw new Error('Authentication required')
+    }
+
+    const settingsRows = await ctx.db
+      .query('groupSettings')
+      .filter(q => q.eq(q.field('groupId'), args.groupId))
+      .take(1)
+    const existing = settingsRows[0]
+    if (!existing) {
+      throw new Error('Group settings not found')
+    }
+
+    await ctx.db.patch(existing._id, {
+      settings: args.settings,
+      updatedAt: new Date().toISOString(),
+    })
+
+    return { success: true }
+  },
+})
+
+/**
+ * Update a content moderation log entry.
+ */
+export const updateContentModeration = mutation({
+  args: {
+    logId: v.string(),
+    status: v.string(),
+    moderatorId: v.optional(v.string()),
+    resolutionNotes: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx, c.auth)
+    if (userId === null) {
+      throw new Error('Authentication required')
+    }
+
+    const row = await ctx.db.get('group_content_moderation_logs', args.logId as never)
+    if (!row) {
+      throw new Error('Moderation log not found')
+    }
+
+    const updateData: Record<string, any> = {
+      status: args.status,
+      resolvedAt: new Date().toISOString(),
+    }
+    if (args.moderatorId !== undefined) updateData.moderatorId = args.moderatorId
+    if (args.resolutionNotes !== undefined) updateData.resolutionNotes = args.resolutionNotes
+
+    await ctx.db.patch(args.logId as never, updateData)
+
+    return { success: true }
+  },
+})
+
+/**
  * Delete a group — mirrors `delete-group`.
  */
 export const deleteGroup = mutation({

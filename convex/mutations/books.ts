@@ -112,3 +112,21 @@ export const deleteBook = mutation({
     return ctx.db.delete(book._id)
   },
 })
+
+/**
+ * Generic patch for a book by supabaseId or convex _id.
+ * Mirrors PUT /api/books/[id] — accepts an object of fields to merge.
+ */
+export const patchBook = mutation({
+  args: {
+    id: v.string(),
+    fields: v.record(v.string(), v.any()),
+  },
+  handler: async (ctx, args) => {
+    const books = await ctx.db.query('books').collect()
+    const book = books.find((b: any) => b.id === args.id || b._id === args.id)
+    if (!book) throw new Error('Book not found')
+    await ctx.db.patch(book._id, { ...args.fields, updatedAt: Date.now() })
+    return { success: true }
+  },
+})

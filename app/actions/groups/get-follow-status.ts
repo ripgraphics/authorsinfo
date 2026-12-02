@@ -1,7 +1,8 @@
-'use server'
+﻿'use server'
 
-import { createServerActionClientAsync } from '@/lib/supabase/client-helper'
-import { supabaseAdmin } from '@/lib/supabase/server'
+import { requireConvexUser } from '@/lib/auth/convex-ssr'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 
 export interface FollowStatusResult {
   success: boolean
@@ -9,39 +10,13 @@ export interface FollowStatusResult {
   error?: string
 }
 
-/**
- * Get follow status for a group
- */
-export async function getGroupFollowStatus(
-  groupId: string,
-  userId: string
-): Promise<FollowStatusResult> {
+export async function getGroupFollowStatus(groupId: string, userId: string): Promise<FollowStatusResult> {
   try {
-    // Check if user follows the group
-    const { data: follow, error } = await supabaseAdmin
-      .from('group_followers')
-      .select('id')
-      .eq('group_id', groupId)
-      .eq('user_id', userId)
-      .maybeSingle()
-
-    if (error) {
-      console.error('Error checking follow status:', error)
-      return {
-        success: false,
-        error: error.message || 'Failed to check follow status',
-      }
-    }
-
-    return {
-      success: true,
-      isFollowing: !!follow,
-    }
+    await requireConvexUser()
+    const followers = await fetchQuery(api.queries.follows.getFollowers, { entityType: 'group', entityId: groupId }) as any
+    const isFollowing = followers?.some((f: any) => f.userId === userId || f.user_id === userId) ?? false
+    return { success: true, isFollowing }
   } catch (error) {
-    console.error('Unexpected error checking follow status:', error)
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Internal server error',
-    }
+    return { success: false, error: error instanceof Error ? error.message : 'Internal server error' }
   }
 }

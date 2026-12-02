@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import { getRoles, addRole, updateRole, deleteRole } from '@/app/actions/admin-tables'
-import { TableEditor } from '@/components/admin/table-editor'
+import { AdminTableEditor } from '@/components/admin/admin-table-editor'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,19 +8,10 @@ export const metadata: Metadata = {
   description: 'Manage roles for the application',
 }
 
-export default async function RolesPage() {
-  const roles = await getRoles()
-
+export default function RolesPage() {
   return (
     <div className="p-4 space-y-6">
-      <TableEditor
-        title="Role"
-        items={roles}
-        onAdd={addRole}
-        onUpdate={updateRole}
-        onDelete={deleteRole}
-        hasDescription={true}
-      />
+      <AdminTableEditor title="Role" tableName="roles" hasDescription={true} />
     </div>
   )
 }

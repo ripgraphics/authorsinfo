@@ -139,3 +139,69 @@ export const addActivityComment = mutation({
     return { success: true, result: { commentId: 'new', commentCount: count.length } }
   },
 })
+
+/**
+ * Update an existing post/activity — mirrors PUT /api/activities/[id].
+ */
+export const updateActivity = mutation({
+  args: {
+    id: v.string(),
+    content: v.optional(v.string()),
+    imageUrl: v.optional(v.string()),
+    linkUrl: v.optional(v.string()),
+    visibility: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx, c.auth)
+    if (userId === null) throw new Error('Authentication required')
+
+    const userDoc = await ctx.db.get('users', userId as never)
+    if (!userDoc) throw new Error('User not found')
+    const supabaseUserId = ((userDoc as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
+
+    // Find post by `id` (Supabase UUID) or `_id`
+    const candidates = await ctx.db.query('posts').collect()
+    const post = candidates.find((p: any) => p.id === args.id || p._id === args.id)
+    if (!post) throw new Error('Activity not found')
+    if ((post.userId ?? post.user_id) !== supabaseUserId) {
+      throw new Error('You can only edit your own activities')
+    }
+
+    const patch: Record<string, any> = { updatedAt: new Date().toISOString() }
+    if (args.content !== undefined) {
+      patch.content = args.content
+      patch.contentSummary = args.content.substring(0, 100)
+    }
+    if (args.imageUrl !== undefined) patch.imageUrl = args.imageUrl
+    if (args.linkUrl !== undefined) patch.linkUrl = args.linkUrl
+    if (args.visibility !== undefined) patch.visibility = args.visibility
+
+    await ctx.db.patch(post._id, patch)
+    return { success: true }
+  },
+})
+
+/**
+ * Delete a post/activity — mirrors DELETE /api/activities/[id].
+ */
+export const deleteActivity = mutation({
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx, c.auth)
+    if (userId === null) throw new Error('Authentication required')
+
+    const userDoc = await ctx.db.get('users', userId as never)
+    if (!userDoc) throw new Error('User not found')
+    const supabaseUserId = ((userDoc as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
+
+    const candidates = await ctx.db.query('posts').collect()
+    const post = candidates.find((p: any) => p.id === args.id || p._id === args.id)
+    if (!post) throw new Error('Activity not found')
+    if ((post.userId ?? post.user_id) !== supabaseUserId) {
+      throw new Error('You can only delete your own activities')
+    }
+
+    await ctx.db.delete(post._id)
+    return { success: true }
+  },
+})

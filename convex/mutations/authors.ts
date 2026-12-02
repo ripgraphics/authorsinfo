@@ -69,3 +69,21 @@ export const deleteAuthor = mutation({
     return ctx.db.delete(author._id)
   },
 })
+
+/**
+ * Generic patch for an author by supabaseId or convex _id.
+ * Mirrors PATCH /api/authors/[id].
+ */
+export const patchAuthor = mutation({
+  args: {
+    id: v.string(),
+    fields: v.record(v.string(), v.any()),
+  },
+  handler: async (ctx, args) => {
+    const authors = await ctx.db.query('authors').collect()
+    const author = authors.find((a: any) => a.id === args.id || a._id === args.id)
+    if (!author) throw new Error('Author not found')
+    await ctx.db.patch(author._id, { ...args.fields, updatedAt: Date.now() })
+    return { success: true }
+  },
+})

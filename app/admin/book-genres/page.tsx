@@ -1,11 +1,5 @@
 import type { Metadata } from 'next'
-import {
-  getBookGenres,
-  addBookGenre,
-  updateBookGenre,
-  deleteBookGenre,
-} from '@/app/actions/admin-tables'
-import { TableEditor } from '@/components/admin/table-editor'
+import { AdminTableEditor } from '@/components/admin/admin-table-editor'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,19 +8,10 @@ export const metadata: Metadata = {
   description: 'Manage book genres for the application',
 }
 
-export default async function BookGenresPage() {
-  const bookGenres = await getBookGenres()
-
+export default function BookGenresPage() {
   return (
     <div className="p-4 space-y-6">
-      <TableEditor
-        title="Book Genre"
-        items={bookGenres}
-        onAdd={addBookGenre}
-        onUpdate={updateBookGenre}
-        onDelete={deleteBookGenre}
-        hasDescription={true}
-      />
+      <AdminTableEditor title="Book Genre" tableName="book_genres" hasDescription={true} />
     </div>
   )
 }

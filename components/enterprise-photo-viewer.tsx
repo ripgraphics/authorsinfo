@@ -15,7 +15,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useToast } from '@/hooks/use-toast'
-import { supabase } from '@/lib/supabase/client'
+import { useQuery, useMutation } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 import { useAuth } from '@/hooks/useAuth'
 import {
   X,
@@ -222,30 +223,18 @@ export function EnterprisePhotoViewer({
   }, [currentPhoto])
 
   // Like/Unlike photo
+  const toggleLikeFn = useMutation(api.mutations.photos.toggleLike)
   const toggleLike = async () => {
     if (!user || !currentPhoto) return
 
     try {
-      const { error } = await (supabase.from('photo_likes') as any).upsert(
-        {
-          photo_id: currentPhoto.id,
-          user_id: user.id,
-          liked: !currentPhoto.is_liked,
-        },
-        {
-          onConflict: 'photo_id,user_id',
-        }
-      )
-
-      if (error) throw error
+      const result = await toggleLikeFn({ imageId: currentPhoto.id, userId: user.id })
 
       // Update local state
       const updatedPhoto = {
         ...currentPhoto,
-        is_liked: !currentPhoto.is_liked,
-        like_count: currentPhoto.is_liked
-          ? (currentPhoto.like_count || 0) - 1
-          : (currentPhoto.like_count || 0) + 1,
+        is_liked: result.liked,
+        like_count: result.like_count,
       }
 
       onPhotoUpdate?.(updatedPhoto)
@@ -260,61 +249,34 @@ export function EnterprisePhotoViewer({
   }
 
   // Save photo edits
+  const savePhotoEditsFn = useMutation(api.mutations.photos.savePhotoEdits)
   const savePhotoEdits = async () => {
     if (!currentPhoto) return
 
     setIsLoading(true)
     try {
-      const { error } = await (supabase.from('album_images') as any)
-        .update({
-          is_featured: editForm.is_featured,
-          metadata: {
-            title: editForm.title,
-            description: editForm.description,
-            tags: editForm.tags
-              .split(',')
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-            location: editForm.location,
-          },
-        })
-        .eq('album_id', albumId)
-        .eq('image_id', currentPhoto.id)
-
-      if (error) throw error
-
-      // Update the images table as well
-      const { error: imageError } = await (supabase.from('images') as any)
-        .update({
-          alt_text: editForm.title || currentPhoto.alt_text,
-          metadata: {
-            ...currentPhoto.metadata,
-            title: editForm.title,
-            description: editForm.description,
-            tags: editForm.tags
-              .split(',')
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-            location: editForm.location,
-          },
-        })
-        .eq('id', currentPhoto.id)
-
-      if (imageError) throw imageError
+      const metadata = {
+        title: editForm.title,
+        description: editForm.description,
+        tags: editForm.tags
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        location: editForm.location,
+      }
+      const imgPatch = await savePhotoEditsFn({
+        albumId,
+        imageId: currentPhoto.id,
+        altText: editForm.title || currentPhoto.alt_text,
+        description: editForm.description,
+        isFeatured: editForm.is_featured,
+        metadata,
+      })
 
       const updatedPhoto = {
         ...currentPhoto,
         is_featured: editForm.is_featured,
-        metadata: {
-          ...currentPhoto.metadata,
-          title: editForm.title,
-          description: editForm.description,
-          tags: editForm.tags
-            .split(',')
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-          location: editForm.location,
-        },
+        metadata,
       }
 
       onPhotoUpdate?.(updatedPhoto)
@@ -336,19 +298,14 @@ export function EnterprisePhotoViewer({
     }
   }
 
-  // Delete photo
+  // Delete photo (remove from album only; full DB+Cloudinary delete via API route)
+  const deleteAlbumImageFn = useMutation(api.mutations.photos.deleteAlbumImage)
   const deletePhoto = async () => {
     if (!currentPhoto) return
 
     try {
       // Remove from album
-      const { error } = await supabase
-        .from('album_images')
-        .delete()
-        .eq('album_id', albumId)
-        .eq('image_id', currentPhoto.id)
-
-      if (error) throw error
+      await deleteAlbumImageFn({ albumId, imageId: currentPhoto.id })
 
       onPhotoDelete?.(currentPhoto.id)
 

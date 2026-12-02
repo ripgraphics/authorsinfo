@@ -1,36 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabase'
+import { fetchQuery, fetchMutation } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
+import { convexServer } from '@/lib/convex-server'
+
+// Flatten a raw Convex publisher document into supabase-like shape
+function flattenPublisher(pub: any): any {
+  if (!pub) return null
+  return {
+    id: pub.supabaseId ?? pub._id,
+    name: pub.name ?? null,
+    website: pub.website ?? null,
+    about: pub.about ?? null,
+    founded_year: pub.foundedYear ?? null,
+    country: pub.country ?? null,
+    created_at: new Date(pub.createdAt ?? Date.now()).toISOString(),
+    updated_at: new Date(pub.updatedAt ?? Date.now()).toISOString(),
+  }
+}
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-
     if (!id) {
       return NextResponse.json({ error: 'Publisher ID is required' }, { status: 400 })
     }
 
-    // Fetch the publisher data
-    const { data: publisher, error } = await supabaseAdmin
-      .from('publishers')
-      .select(
-        `
-        *,
-        country_details:countries(id, name, code)
-      `
-      )
-      .eq('id', id)
-      .single()
-
-    if (error) {
-      console.error('Error fetching publisher:', error)
-      return NextResponse.json({ error: 'Failed to fetch publisher data' }, { status: 500 })
-    }
-
-    if (!publisher) {
+    const raw = await convexServer.query(api.queries.publishers.getPublisher, { id })
+    if (!raw) {
       return NextResponse.json({ error: 'Publisher not found' }, { status: 404 })
     }
 
-    return NextResponse.json(publisher)
+    const data = flattenPublisher(raw)
+    return NextResponse.json(data)
   } catch (error) {
     console.error('Error in GET /api/publishers/[id]:', error)
     return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 })
@@ -40,61 +41,36 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    const { section, data } = await request.json()
-
+    const body = (await request.json()) as { section?: string; data?: Record<string, any> } | null
     if (!id) {
       return NextResponse.json({ error: 'Publisher ID is required' }, { status: 400 })
     }
-
-    if (!section || !data) {
+    if (!body?.section || !body?.data) {
       return NextResponse.json({ error: 'Section and data are required' }, { status: 400 })
     }
 
-    // Sanitize data based on section
-    const sanitizedData: Record<string, any> = {}
-
-    if (section === 'overview') {
-      // Allow only specific fields for overview section
-      if (data.about !== undefined) sanitizedData.about = data.about
-      if (data.founded_year !== undefined) {
-        sanitizedData.founded_year = data.founded_year ? parseInt(data.founded_year) : null
-      }
-      if (data.website !== undefined) sanitizedData.website = data.website
-    } else if (section === 'contact') {
-      // Allow only specific fields for contact section
-      if (data.email !== undefined) sanitizedData.email = data.email
-      if (data.phone !== undefined) sanitizedData.phone = data.phone
-    } else if (section === 'location') {
-      // Allow only specific fields for location section
-      if (data.address_line1 !== undefined) sanitizedData.address_line1 = data.address_line1
-      if (data.address_line2 !== undefined) sanitizedData.address_line2 = data.address_line2
-      if (data.city !== undefined) sanitizedData.city = data.city
-      if (data.state !== undefined) sanitizedData.state = data.state
-      if (data.postal_code !== undefined) sanitizedData.postal_code = data.postal_code
-      if (data.country !== undefined) sanitizedData.country = data.country
+    const sanitized: Record<string, any> = {}
+    if (body.section === 'overview') {
+      if (body.data.about !== undefined) sanitized.about = body.data.about
+      if (body.data.founded_year !== undefined) sanitized.foundedYear = body.data.founded_year ? Number(body.data.founded_year) : null
+      if (body.data.website !== undefined) sanitized.website = body.data.website
+    } else if (body.section === 'contact') {
+      if (body.data.email !== undefined) sanitized.email = body.data.email
+      if (body.data.phone !== undefined) sanitized.phone = body.data.phone
+    } else if (body.section === 'location') {
+      if (body.data.address_line1 !== undefined) sanitized.address_line1 = body.data.address_line1
+      if (body.data.address_line2 !== undefined) sanitized.address_line2 = body.data.address_line2
+      if (body.data.city !== undefined) sanitized.city = body.data.city
+      if (body.data.state !== undefined) sanitized.state = body.data.state
+      if (body.data.postal_code !== undefined) sanitized.postal_code = body.data.postal_code
+      if (body.data.country !== undefined) sanitized.country = body.data.country
     } else {
       return NextResponse.json({ error: 'Invalid section specified' }, { status: 400 })
     }
 
-    // Update the publisher in the database
-    const { data: updatedPublisher, error } = await supabaseAdmin
-      .from('publishers')
-      .update(sanitizedData)
-      .eq('id', id)
-      .select(
-        `
-        *,
-        country_details:countries(id, name, code)
-      `
-      )
-      .single()
-
-    if (error) {
-      console.error('Error updating publisher:', error)
-      return NextResponse.json({ error: 'Failed to update publisher' }, { status: 500 })
-    }
-
-    return NextResponse.json(updatedPublisher)
+    await fetchMutation(api.mutations.publishers.patchPublisher, { id, fields: sanitized })
+    const updated = await convexServer.query(api.queries.publishers.getPublisher, { id })
+    return NextResponse.json(flattenPublisher(updated))
   } catch (error) {
     console.error('Error in PATCH /api/publishers/[id]:', error)
     return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 })

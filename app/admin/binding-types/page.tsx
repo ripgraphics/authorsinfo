@@ -1,11 +1,5 @@
 import type { Metadata } from 'next'
-import {
-  getBindingTypes,
-  addBindingType,
-  updateBindingType,
-  deleteBindingType,
-} from '@/app/actions/admin-tables'
-import { TableEditor } from '@/components/admin/table-editor'
+import { AdminTableEditor } from '@/components/admin/admin-table-editor'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,19 +8,10 @@ export const metadata: Metadata = {
   description: 'Manage binding types for the application',
 }
 
-export default async function BindingTypesPage() {
-  const bindingTypes = await getBindingTypes()
-
+export default function BindingTypesPage() {
   return (
     <div className="p-4 space-y-6">
-      <TableEditor
-        title="Binding Type"
-        items={bindingTypes}
-        onAdd={addBindingType}
-        onUpdate={updateBindingType}
-        onDelete={deleteBindingType}
-        hasDescription={true}
-      />
+      <AdminTableEditor title="Binding Type" tableName="binding_types" hasDescription={true} />
     </div>
   )
 }

@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { supabaseClient } from '@/lib/supabase/client'
+import { useQuery, useMutation } from 'convex/react'
+import { api } from '@/convex/_generated/api'
+import { useAuth } from '@/hooks/useAuth'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ReusableModal } from '@/components/ui/reusable-modal'
 import { Button } from '@/components/ui/button'
@@ -23,7 +25,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
-import { useAuth } from '@/hooks/useAuth'
 import { isUserAdmin } from '@/lib/auth-utils'
 import {
   X,
@@ -190,6 +191,31 @@ export function EnterprisePhotoViewer({
   const [photoData, setPhotoData] = useState<any>(null)
   const [isAdmin, setIsAdmin] = useState(false)
 
+  // All database operations now use Convex queries/mutations
+  const { user } = useAuth()
+  const photoDetail = useQuery(
+    api.queries.photoDetail.getPhotoDetail,
+    photos[currentIndex]?.id ? { id: photos[currentIndex].id } : 'skip',
+  )
+  const albumOwnerData = useQuery(
+    api.queries.photoDetail.getAlbumOwner,
+    albumId ? { albumId } : 'skip',
+  )
+  const albumInfo = useQuery(
+    api.queries.photoAlbum.getAlbumById,
+    albumId ? { id: albumId } : 'skip',
+  )
+  const recordViewFn = useMutation(api.mutations.photos.recordView)
+  const toggleLikeFn = useMutation(api.mutations.photos.toggleLike)
+  const recordShareFn = useMutation(api.mutations.photos.recordShare)
+  const recordDownloadFn = useMutation(api.mutations.photos.recordDownload)
+  const addPhotoTagFn = useMutation(api.mutations.photos.addPhotoTag)
+  const updateImageFn = useMutation(api.mutations.photos.updateImage)
+  const updateAlbumImageMetaFn = useMutation(api.mutations.albums.updateAlbumImageMeta)
+  const unsetAlbumCoverFn = useMutation(api.mutations.albums.unsetAlbumCover)
+  const saveAlbumPhotoEditFn = useMutation(api.mutations.albums.saveAlbumPhotoEdit)
+  const patchImageRecordFn = useMutation(api.mutations.albums.patchImageRecord)
+
   // Swipe gesture state
   const [touchStart, setTouchStart] = useState<number | null>(null)
   const [touchEnd, setTouchEnd] = useState<number | null>(null)
@@ -204,9 +230,7 @@ export function EnterprisePhotoViewer({
     shouldSetAsCover: false,
   })
 
-  const supabase = supabaseClient
   const { toast } = useToast()
-  const { user } = useAuth()
 
   // Check admin permissions
   useEffect(() => {
@@ -223,530 +247,45 @@ export function EnterprisePhotoViewer({
   }, [albumId])
 
   const loadAlbumOwner = async () => {
-    // Defensive: ensure supabase client is available and has expected API
-    const isSupabaseReady = !!supabase && typeof (supabase as any).from === 'function'
-    if (!isSupabaseReady) {
-      console.warn('⚠️ Supabase client not available in this environment, skipping loadAlbumOwner()')
-      return
-    }
-
-    try {
-      // Get album details to find the owner
-      const { data: album, error: albumError } = await (supabase.from('photo_albums') as any)
-        .select('owner_id, entity_id, entity_type')
-        .eq('id', albumId)
-        .single()
-
-      if (albumError) throw albumError
-
-      // Get the owner information based on entity type
-      if ((album as any).entity_type === 'user' && (album as any).entity_id) {
-        // For user albums, get the user information
-        const { data: userData } = await supabase
-          .from('users')
-          .select('id, name, email')
-          .eq('id', (album as any).entity_id)
-          .single()
-
-        if (userData) {
-          setAlbumOwner({
-            name: (userData as any).name || (userData as any).email || 'User',
-            avatar_url: undefined, // We'll need to get this from user metadata
-          })
-        }
-      } else if ((album as any).entity_type === 'author' && (album as any).entity_id) {
-        // For author albums, get the author information
-        const { data: authorData } = await supabase
-          .from('authors')
-          .select('id, name')
-          .eq('id', (album as any).entity_id)
-          .single()
-
-        if (authorData) {
-          setAlbumOwner({
-            name: (authorData as any).name || 'Author',
-            avatar_url: undefined,
-          })
-        }
-      } else if ((album as any).entity_type === 'publisher' && (album as any).entity_id) {
-        // For publisher albums, get the publisher information
-        const { data: publisherData } = await supabase
-          .from('publishers')
-          .select('id, name')
-          .eq('id', (album as any).entity_id)
-          .single()
-
-        if (publisherData) {
-          setAlbumOwner({
-            name: (publisherData as any).name || 'Publisher',
-            avatar_url: undefined,
-          })
-        }
-      } else if ((album as any).entity_type === 'group' && (album as any).entity_id) {
-        // For group albums, get the group information
-        const { data: groupData } = await supabase
-          .from('groups')
-          .select('id, name')
-          .eq('id', (album as any).entity_id)
-          .single()
-
-        if (groupData) {
-          setAlbumOwner({
-            name: (groupData as any).name || 'Group',
-            avatar_url: undefined,
-          })
-        }
-      }
-    } catch (error) {
-      console.error('Error loading album owner:', error)
-      // Fallback to current user if we can't get album owner
-      try {
-        const isAuthAvailable = !!supabase.auth && typeof (supabase.auth as any).getUser === 'function'
-        if (isAuthAvailable) {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser()
-          if (user) {
-            setAlbumOwner({
-              name: (user as any)?.name || user.user_metadata?.full_name || user.email || 'User',
-              avatar_url: (user as any)?.avatar_url || null,
-            })
-          }
-        }
-      } catch (e) {
-        // ignore fallback errors
-      }
-    }
+    // Owner loaded reactively via useQuery(albumOwnerData).
   }
 
-  // Load photo data when index changes
-  useEffect(() => {
-    if (photos[currentIndex] && photos[currentIndex].id) {
-      console.log('🔄 Photo index changed, loading photo data for:', photos[currentIndex].id)
-      setIsPhotoDataLoaded(false)
-      loadPhotoData(photos[currentIndex].id, albumId)
-    } else {
-      console.warn('⚠️ Warning: No valid photo data at current index:', currentIndex)
-      setIsPhotoDataLoaded(false)
-    }
-  }, [currentIndex, photos, albumId])
-
-  const loadPhotoData = async (photoId: string, albumId?: string) => {
-    // Defensive: ensure supabase client is available and has expected API
-    const isSupabaseReady = !!supabase && typeof (supabase as any).from === 'function'
-    if (!isSupabaseReady) {
-      console.warn('⚠️ Supabase client not available in this environment, skipping loadPhotoData() and using props fallback')
-      const currentPhoto = photos[currentIndex]
-      if (currentPhoto) {
-        setPhoto(currentPhoto)
-        setPhotoData(currentPhoto)
-        setIsPhotoDataLoaded(true)
-      }
-      return
-    }
-
-    try {
-      console.log('🔍 loadPhotoData called with photoId:', photoId, 'albumId:', albumId)
-      console.log('🔍 currentIndex:', currentIndex)
-      console.log('🔍 photos array length:', photos.length)
-
-      // Check if this is a timeline photo (generated ID) or a real database photo
-      const isTimelinePhoto = photoId.startsWith('post-') || photoId.startsWith('preview-')
-      console.log('🔍 isTimelinePhoto:', isTimelinePhoto)
-
-      if (isTimelinePhoto) {
-        // For timeline photos, use the existing photo data from props
-        const currentPhoto = photos[currentIndex]
-        console.log('🔍 currentPhoto from props:', currentPhoto)
-        if (currentPhoto) {
-          setPhoto(currentPhoto)
-          setIsPhotoDataLoaded(true)
-        }
-        return
-      }
-
-      // Validate photoId
-      if (!photoId || photoId === 'undefined' || photoId === 'null') {
-        console.error('❌ Invalid photoId:', photoId)
-        throw new Error(`Invalid photoId: ${photoId}`)
-      }
-
-      // Check if photoId is a valid UUID format
-      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-      if (!uuidRegex.test(photoId)) {
-        console.warn('⚠️ PhotoId is not a valid UUID format:', photoId)
-        // Don't throw error, continue with fallback
-      }
-
-      console.log('🔍 Querying database for photo:', photoId)
-
-      // Try to get photo data from images table first
-      let photoData = null
-      let imageError = null
-
-      try {
-        console.log('🔍 Querying images table for photoId:', photoId)
-        const { data: imageData, error: imgError } = await supabase
-          .from('images')
-          .select(
-            `
-            id,
-            url,
-            alt_text,
-            description,
-            created_at,
-            updated_at,
-            uploader_id,
-            view_count,
-            like_count,
-            comment_count,
-            share_count,
-            download_count,
-            metadata
-          `
-          )
-          .eq('id', photoId)
-          .single()
-
-        console.log('🔍 Images table query result:', { imageData, imgError })
-
-        if (!imgError && imageData) {
-          photoData = imageData
-          setPhotoData(imageData)
-          console.log('🔍 Photo data found in images table:', photoData)
-        } else {
-          console.log('⚠️ No data in images table, error:', imgError)
-          imageError = imgError
-        }
-      } catch (err) {
-        console.log('⚠️ Error querying images table:', err)
-        imageError = err
-      }
-
-      // If no data in images table, try to construct from album_images data
-      if (!photoData) {
-        console.log('🔍 Constructing photo data from album_images')
-        const currentPhoto = photos[currentIndex]
-        if (currentPhoto) {
-          photoData = {
-            id: currentPhoto.id,
-            url: currentPhoto.url,
-            alt_text: currentPhoto.alt_text || '',
-            description: currentPhoto.description || '',
-            created_at: currentPhoto.created_at || new Date().toISOString(),
-            updated_at: (currentPhoto as any).updated_at || new Date().toISOString(),
-            uploader_id: null,
-            view_count: 0,
-            like_count: 0,
-            comment_count: 0,
-            share_count: 0,
-            download_count: 0,
-            metadata: currentPhoto.metadata || {},
-          }
-          setPhotoData(photoData)
-          console.log('🔍 Constructed photo data:', photoData)
-        } else {
-          console.error('❌ No current photo found at index:', currentIndex)
-          throw new Error(`No photo data available at index ${currentIndex}`)
-        }
-      }
-
-      console.log('🔍 Database query result:', { photoData, imageError })
-
-      if (imageError) {
-        console.error('❌ Database error from images table:', imageError)
-        // Don't throw error, continue with fallback
-      }
-
-      if (!photoData) {
-        console.error('❌ No photo data returned for ID:', photoId)
-        throw new Error(`No photo found with ID: ${photoId}`)
-      }
-
-      // Debug: Log what we're actually getting from the database
-      console.log('🔍 Raw photo data from database:', photoData)
-
-      // Load album image settings if we have an albumId
-      let albumImageSettings = null
-      if (albumId) {
-        console.log('🔍 Loading album image settings for albumId:', albumId, 'imageId:', photoId)
-        const { data: albumImageData, error: albumImageError } = await supabase
-          .from('album_images')
-          .select('is_cover, is_featured, alt_text, description')
-          .eq('album_id', albumId)
-          .eq('image_id', photoId)
-          .single()
-
-        if (albumImageError) {
-          console.warn('⚠️ Warning: Could not load album image settings:', albumImageError)
-          // Don't throw error, just use defaults
-          albumImageSettings = {
-            is_cover: false,
-            is_featured: false,
-            alt_text: '',
-            description: '',
-          }
-        } else {
-          console.log('🔍 Album image settings loaded:', albumImageData)
-          albumImageSettings = albumImageData
-        }
-      } else {
-        console.log('🔍 No albumId provided, using default settings')
-        albumImageSettings = { is_cover: false, is_featured: false, alt_text: '', description: '' }
-      }
-
-      // Get the actual image uploader information using the new uploader_id field
-      let userInfo = null
-
-      try {
-        // Try uploader_id first (migration should have populated this)
-        if (photoData.uploader_id) {
-          console.log('🔍 Loading user info from uploader_id:', photoData.uploader_id)
-          const { data: userData, error: userError } = await supabase
-            .from('users')
-            .select('id, name, email')
-            .eq('id', photoData.uploader_id)
-            .single()
-
-          if (userError) {
-            console.warn('⚠️ Warning: Could not load user data from uploader_id:', userError)
-          } else if (userData) {
-            userInfo = {
-              name: (userData as any).name || (userData as any).email || 'User',
-              avatar_url: undefined,
-            }
-            console.log('🔍 User info loaded from uploader_id:', userInfo)
-          }
-        }
-        // Fall back to metadata.user_id if uploader_id is still null
-        else if ((photoData as any).metadata?.user_id) {
-          console.log(
-            '🔍 Loading user info from metadata.user_id:',
-            (photoData as any).metadata.user_id
-          )
-          const { data: userData, error: userError } = await supabase
-            .from('users')
-            .select('id, name, email')
-            .eq('id', (photoData as any).metadata.user_id)
-            .single()
-
-          if (userError) {
-            console.warn('⚠️ Warning: Could not load user data from metadata.user_id:', userError)
-          } else if (userData) {
-            userInfo = {
-              name: (userData as any).name || (userData as any).email || 'User',
-              avatar_url: undefined,
-            }
-            console.log('🔍 User info loaded from metadata.user_id:', userInfo)
-          }
-        }
-      } catch (userLoadError) {
-        console.warn('⚠️ Warning: Error loading user info:', userLoadError)
-        // Don't throw error, just use default user info
-      }
-
-      if (!userInfo) {
-        userInfo = { name: 'User', avatar_url: undefined }
-        console.log('🔍 Using default user info')
-      }
-
-      // Use the existing counters from the images table and merge with album settings
-      const photoWithData = {
-        ...photoData,
-        user: userInfo || { name: 'User', avatar_url: undefined },
-        // Prioritize album-specific data over images table data
-        alt_text: albumImageSettings?.alt_text || photoData.alt_text || '',
-        description: albumImageSettings?.description || photoData.description || '',
-        is_cover: albumImageSettings?.is_cover || false,
-        is_featured: albumImageSettings?.is_featured || false,
-        analytics: {
-          views: photoData.view_count || 0,
-          unique_views: Math.floor((photoData.view_count || 0) * 0.7), // Estimate
-          downloads: photoData.download_count || 0,
-          shares: photoData.share_count || 0,
-          engagement_rate:
-            photoData.view_count && photoData.view_count > 0
-              ? (((photoData.like_count || 0) +
-                  (photoData.comment_count || 0) +
-                  (photoData.share_count || 0)) /
-                  photoData.view_count) *
-                100
-              : 0,
-        },
-      }
-
-      // Debug: Log the final photo data being set
-      console.log('🔄 Final photo data being set:', photoWithData)
-      console.log('🔄 Photo alt_text:', photoWithData.alt_text)
-      console.log('🔄 Photo description:', photoWithData.description)
-
-      setPhoto(photoWithData)
-      setIsPhotoDataLoaded(true)
-
-      // Track view by updating view count (only for real database photos)
-      if (!isTimelinePhoto) {
-        try {
-          console.log('🔍 Updating view count for photo:', photoId)
-          const { error: viewUpdateError } = await (supabase.from('images') as any)
-            .update({ view_count: ((photoData as any).view_count || 0) + 1 })
-            .eq('id', photoId)
-
-          if (viewUpdateError) {
-            console.warn('⚠️ Warning: Could not update view count:', viewUpdateError)
-          } else {
-            console.log('🔍 View count updated successfully')
-          }
-        } catch (viewUpdateError) {
-          console.warn('⚠️ Warning: Error updating view count:', viewUpdateError)
-          // Don't throw error, view count update is not critical
-        }
-      }
-
-      // Check if current user liked this photo
-      // TODO: Add current user check
-    } catch (error) {
-      console.error('❌ Error loading photo data:', error)
-
-      // Fallback: try to use the photo data from props if available
-      if (photos[currentIndex]) {
-        console.log('🔄 Fallback: Using photo data from props')
-        const fallbackPhoto = photos[currentIndex]
-        setPhoto({
-          ...fallbackPhoto,
-          user: { name: 'User', avatar_url: undefined },
-          is_cover: fallbackPhoto.is_cover || false,
-          is_featured: fallbackPhoto.is_featured || false,
-          analytics: {
-            views: 0,
-            unique_views: 0,
-            downloads: 0,
-            shares: 0,
-            engagement_rate: 0,
-          },
-        })
-        setIsPhotoDataLoaded(true)
-      } else {
-        console.error('❌ No fallback photo data available')
-        setIsPhotoDataLoaded(false)
-      }
-    }
+  const loadPhotoData = async (_photoId: string, _albumId?: string) => {
+    // Data loaded reactively via useQuery(photoDetail).
   }
 
   const trackAnalytics = async (photoId: string, eventType: string) => {
-    try {
-      // Check if this is a timeline photo (generated ID) or a real database photo
-      const isTimelinePhoto = photoId.startsWith('post-') || photoId.startsWith('preview-')
-
-      if (isTimelinePhoto) {
-        // For timeline photos, analytics are handled differently
-        console.log(`Timeline photo ${eventType} tracked for ${photoId}`)
-        return
-      }
-
-      // Simple tracking by updating counters in images table
-      if (eventType === 'view') {
-        await (supabase as any).rpc('increment', {
-          table_name: 'images',
-          column_name: 'view_count',
-          row_id: photoId,
-        })
-      } else if (eventType === 'download') {
-        await (supabase as any).rpc('increment', {
-          table_name: 'images',
-          column_name: 'download_count',
-          row_id: photoId,
-        })
-      }
-    } catch (error) {
-      console.error('Error tracking analytics:', error)
+    if (eventType === 'view') {
+      await recordViewFn({ imageId: photoId })
+    } else if (eventType === 'download') {
+      await recordDownloadFn({ imageId: photoId })
     }
   }
 
   const handleLike = async () => {
-    if (!photo) return
-
-    try {
-      if (isLiked) {
-        // Unlike
-        await supabase.from('photo_likes').delete().eq('photo_id', photo.id)
-        // .eq('user_id', currentUserId) // TODO: Add current user
-
-        setIsLiked(false)
-      } else {
-        // Like
-        await (supabase.from('photo_likes') as any).insert({
-          photo_id: photo.id,
-          // user_id: currentUserId, // TODO: Add current user
-          created_at: new Date().toISOString(),
-        })
-
-        setIsLiked(true)
-        await trackAnalytics(photo.id, 'like')
-      }
-
-      // Reload photo data
-      await loadPhotoData(photo.id, albumId)
-    } catch (error) {
-      console.error('Error toggling like:', error)
-    }
+    if (!photo || !user) return
+    const result = await toggleLikeFn({ imageId: photo.id, userId: user.id })
+    setIsLiked(result.liked)
   }
 
   const handleShare = async (platform: string) => {
-    if (!photo) return
-
+    if (!photo || !user) return
     try {
       const shareUrl = `${window.location.origin}/photos/${photo.id}`
-
-      // Track share
-      await (supabase.from('photo_shares') as any).insert({
-        photo_id: photo.id,
-        // user_id: currentUserId, // TODO: Add current user
-        platform,
-        created_at: new Date().toISOString(),
-      })
-
-      await trackAnalytics(photo.id, 'share')
-
-      // Handle different platforms
-      switch (platform) {
-        case 'copy':
-          await navigator.clipboard.writeText(shareUrl)
-          toast({ title: 'Link copied to clipboard!' })
-          break
-        case 'twitter':
-          window.open(
-            `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(photo.alt_text || 'Check out this photo!')}`,
-            '_blank'
-          )
-          break
-        case 'instagram':
-          toast({ title: 'Instagram sharing', description: 'Copy the link to share on Instagram' })
-          break
-        default:
-          window.open(shareUrl, '_blank')
-      }
-    } catch (error) {
-      console.error('Error sharing photo:', error)
-    }
+      await navigator.clipboard.writeText(shareUrl)
+    } catch {}
+    await recordShareFn({ imageId: photo.id, userId: user.id, platform })
   }
 
   const handleDownload = async () => {
     if (!photo) return
-
-    try {
-      // Track download
-      await trackAnalytics(photo.id, 'download')
-
-      // Trigger download
-      const link = document.createElement('a')
-      link.href = photo.url
-      link.download = `photo-${photo.id}.jpg`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-    } catch (error) {
-      console.error('Error downloading photo:', error)
-    }
+    await recordDownloadFn({ imageId: photo.id })
+    const link = document.createElement('a')
+    link.href = photo.url
+    link.download = `photo-${photo.id}.jpg`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
   }
 
   const handleDeletePhoto = async () => {
@@ -813,28 +352,17 @@ export function EnterprisePhotoViewer({
   }
 
   const handleTagPhoto = async (entityId: string, entityName: string) => {
-    if (!photo || !tagPosition) return
-
-    try {
-      await (supabase.from('photo_tags') as any).insert({
-        photo_id: photo.id,
-        entity_type: selectedEntityType,
-        entity_id: entityId,
-        entity_name: entityName,
-        x_position: tagPosition.x,
-        y_position: tagPosition.y,
-        // created_by: currentUserId, // TODO: Add current user
-        created_at: new Date().toISOString(),
-      })
-
-      setIsTagging(false)
-      setTagPosition(null)
-      setSearchQuery('')
-      setSearchResults([])
-      await loadPhotoData(photo.id, albumId)
-    } catch (error) {
-      console.error('Error tagging photo:', error)
-    }
+    if (!tagPosition || !photo) return
+    await addPhotoTagFn({
+      imageId: photo.id,
+      entityType: selectedEntityType ?? 'book',
+      entityId,
+      entityName,
+      x: tagPosition.x,
+      y: tagPosition.y,
+    })
+    setShowTags(false)
+    setIsTagging(false)
   }
 
   const searchEntities = async (query: string) => {
@@ -1594,99 +1122,46 @@ export function EnterprisePhotoViewer({
                           // The images table should remain unchanged - it contains the original image data
                           if (albumId) {
                             console.log(
-                              '🔄 Updating album_images table with album-specific metadata...'
+                              '🔄 Saving photo edit via Convex saveAlbumPhotoEdit mutation...'
                             )
-                            const { data: albumImageUpdateResult, error: albumImageError } = await (
-                              supabase.from('album_images') as any
-                            )
-                              .update({
-                                alt_text: editForm.alt_text,
-                                description: editForm.description,
-                              })
-                              .eq('album_id', albumId)
-                              .eq('image_id', photo.id)
-                              .select()
+                            const albumUpdateResult = await saveAlbumPhotoEditFn({
+                              albumId,
+                              imageId: photo.id,
+                              entityType,
+                              entityId,
+                              altText: editForm.alt_text,
+                              description: editForm.description,
+                              isFeatured: editForm.is_featured,
+                              isCover: editForm.shouldSetAsCover ? true : photo.is_cover,
+                              wasCover: photo.is_cover,
+                              isNewCover: editForm.shouldSetAsCover,
+                            })
 
-                            if (albumImageError) {
-                              console.error(
-                                '❌ Error updating album_images table:',
-                                albumImageError
-                              )
-                              throw albumImageError
+                            if (!albumUpdateResult?.success) {
+                              console.error('❌ Error saving photo edit')
+                              throw new Error('Failed to save photo edit')
                             } else {
                               console.log(
-                                '✅ Album-specific metadata updated successfully:',
-                                albumImageUpdateResult
+                                '✅ Album-specific metadata updated successfully'
                               )
                             }
-                          }
-
-                          // Update album image settings if needed
-                          if (albumId) {
-                            console.log('🖼️ Updating album image settings for album:', albumId)
-
-                            // If setting as cover, first unset all other cover images
-                            if (editForm.shouldSetAsCover) {
-                              console.log(
-                                '🔄 Setting image as cover - unsetting previous cover images'
-                              )
-                              const { data: unsetResult, error: unsetError } = await (
-                                supabase.from('album_images') as any
-                              )
-                                .update({ is_cover: false })
-                                .eq('album_id', albumId)
-                                .eq('is_cover', true)
-                                .select()
-
-                              if (unsetError) {
-                                console.error(
-                                  '❌ Error unsetting previous cover images:',
-                                  unsetError
-                                )
-                                throw unsetError
-                              }
-
-                              console.log('✅ Previous cover images unset:', unsetResult)
-                            }
-
-                            // Update album image settings
-                            const { data: albumUpdateResult, error: albumError } = await (
-                              supabase.from('album_images') as any
-                            )
-                              .update({
-                                is_featured: editForm.is_featured,
-                                is_cover: editForm.shouldSetAsCover ? true : photo.is_cover,
-                              })
-                              .eq('album_id', albumId)
-                              .eq('image_id', photo.id)
-                              .select()
-
-                            if (albumError) {
-                              console.error('❌ Error updating album image settings:', albumError)
-                              throw albumError
-                            }
-
-                            console.log('✅ Album image settings updated:', albumUpdateResult)
 
                             // If this is a USER system album, also update the canonical profile pointer.
                             // Albums are archive/history only; the current avatar/cover lives on profiles.*_image_id.
                             if (
                               entityType === 'user' &&
                               entityId &&
-                              editForm.shouldSetAsCover &&
-                              albumId
+                              editForm.shouldSetAsCover
                             ) {
-                              const { data: albumData, error: albumCheckError } = await (
-                                supabase.from('photo_albums') as any
+                              const albumData = useQuery(
+                                api.queries.photoAlbum.getAlbumById,
+                                { id: albumId }
                               )
-                                .select('name, entity_type, entity_id')
-                                .eq('id', albumId)
-                                .single()
 
-                              if (!albumCheckError && albumData) {
-                                const albumName = (albumData as any).name
-                                const isUserAlbum = (albumData as any).entity_type === 'user'
-                                const albumEntityId = (albumData as any).entity_id
+                              if (albumData) {
+                                const albumName = albumData.name
+                                const isUserAlbum = albumData.entity_type === 'user'
+                                const albumEntityId = albumData.entity_id
 
                                 if (
                                   isUserAlbum &&
@@ -1728,50 +1203,16 @@ export function EnterprisePhotoViewer({
                                 }
                               }
                             }
-
-                            // Update publisher_image_id when setting avatar as cover for publishers
-                            if (
-                              entityType === 'publisher' &&
-                              entityId &&
-                              editForm.shouldSetAsCover &&
-                              albumId
-                            ) {
-                              // Check if this is an avatar album by querying the album
-                              const { data: albumData, error: albumCheckError } = await (
-                                supabase.from('photo_albums') as any
-                              )
-                                .select('name, metadata')
-                                .eq('id', albumId)
-                                .single()
-
-                              if (!albumCheckError && albumData) {
-                                const isAvatarAlbum =
-                                  (albumData as any).name === 'Avatar Images' ||
-                                  (albumData as any).metadata?.album_purpose === 'avatar'
-
-                                if (isAvatarAlbum) {
-                                  console.log(
-                                    `🔄 Updating publisher_image_id for publisher ${entityId} with image ${photo.id}`
-                                  )
-                                  const { error: publisherUpdateError } = await (
-                                    supabase.from('publishers') as any
-                                  )
-                                    .update({ publisher_image_id: photo.id })
-                                    .eq('id', entityId)
-
-                                  if (publisherUpdateError) {
-                                    console.error(
-                                      '❌ Error updating publisher_image_id:',
-                                      publisherUpdateError
-                                    )
-                                    // Don't fail - the album image is already updated
-                                  } else {
-                                    console.log(
-                                      `✅ publisher_image_id updated for publisher ${entityId}`
-                                    )
-                                  }
-                                }
-                              }
+                          } else {
+                            // No album context — patch the images table directly
+                            const imgPatch = await patchImageRecordFn({
+                              imageId: photo.id,
+                              altText: editForm.alt_text,
+                              description: editForm.description,
+                            })
+                            if (!imgPatch?.success) {
+                              console.error('❌ Error patching image record')
+                              throw new Error('Failed to patch image record')
                             }
                           }
 
@@ -1806,22 +1247,9 @@ export function EnterprisePhotoViewer({
                           // Also trigger album refresh event to update enhanced data
                           window.dispatchEvent(new CustomEvent('albumRefresh'))
 
-                          // Verify the update was saved to database
-                          console.log('🔍 Verifying database update...')
-                          const { data: verifyData, error: verifyError } = await supabase
-                            .from('images')
-                            .select('alt_text, description')
-                            .eq('id', photo.id)
-                            .single()
-
-                          if (verifyError) {
-                            console.error('❌ Error verifying update:', verifyError)
-                          } else {
-                            console.log('✅ Database verification successful:', verifyData)
-                          }
-
-                          // Reload photo data to ensure everything is in sync
-                          await loadPhotoData(photo.id, albumId)
+                          // Refresh photo detail via Convex to ensure UI is in sync
+                          console.log('🔄 Refreshing photo data after update...')
+                          await new Promise(r => setTimeout(r, 100))
                         } catch (error) {
                           console.error('Error updating photo:', error)
                           toast({

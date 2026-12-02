@@ -991,22 +991,11 @@ const EnterpriseTimelineActivities = React.memo(
             entity_type: memoizedEntityType,
             entity_id: memoizedUserId,
             metadata: { privacy_level: data.visibility },
-            publish_status: 'published',
-            published_at: now,
-            created_at: now,
-            updated_at: now,
           })
 
           if (!result.success) {
             const errorMessage = result.error || 'Failed to create post'
-            if (result.removedColumns && result.removedColumns.length > 0) {
-              console.warn('Removed non-existent columns:', result.removedColumns)
-            }
             throw new Error(errorMessage)
-          }
-
-          if (result.warnings && result.warnings.length > 0) {
-            console.warn('Post creation warnings:', result.warnings)
           }
 
           setPostForm({
@@ -1091,22 +1080,11 @@ const EnterpriseTimelineActivities = React.memo(
             entity_type: memoizedEntityType,
             entity_id: memoizedUserId,
             metadata: { privacy_level: postForm.visibility },
-            publish_status: 'published',
-            published_at: now,
-            created_at: now,
-            updated_at: now,
           })
 
           if (!result.success) {
             const errorMessage = result.error || 'Failed to create post'
-            if (result.removedColumns && result.removedColumns.length > 0) {
-              console.warn('Removed non-existent columns:', result.removedColumns)
-            }
             throw new Error(errorMessage)
-          }
-
-          if (result.warnings && result.warnings.length > 0) {
-            console.warn('Post creation warnings:', result.warnings)
           }
 
           setPostForm({

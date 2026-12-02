@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
+import { useQuery } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -142,155 +143,50 @@ export default function EnterpriseDashboard() {
 
   const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('overview')
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+
+  const metricsData = useQuery(api.queries.admin.getEnterpriseDashboardMetrics, {}) ?? null
 
   useEffect(() => {
-    loadEnterpriseData()
-  }, [])
+    if (metricsData) {
+      setMetrics(metricsData)
 
-  const loadEnterpriseData = async () => {
-    try {
-      setIsLoading(true)
-
-      // Load basic metrics
-      const { data: albums } = await supabase
-        .from('photo_albums')
-        .select('*')
-        .is('deleted_at', null)
-
-      const { data: images } = await supabase.from('album_images').select('*')
-
-      const { data: analytics } = await supabase.from('photo_analytics').select('*')
-
-      const { data: monetization } = await supabase
-        .from('photo_monetization')
-        .select('*')
-        .eq('status', 'completed')
-
-      const { data: community } = await supabase.from('photo_community').select('*')
-
-      const { data: aiAnalysis } = await supabase.from('ai_image_analysis').select('*')
-
-      const { data: processingJobs } = await supabase.from('image_processing_jobs').select('*')
-
-      // Calculate metrics
-      const totalAlbums = albums?.length || 0
-      const totalImages = images?.length || 0
-      const totalViews = analytics?.filter((a) => a.event_type === 'view').length || 0
-      const totalLikes = analytics?.filter((a) => a.event_type === 'like').length || 0
-      const totalShares = analytics?.filter((a) => a.event_type === 'share').length || 0
-      const totalRevenue = monetization?.reduce((sum, m) => sum + (m.amount || 0), 0) || 0
-      const totalSubscribers = albums?.filter((a) => a.premium_content).length || 0
-      const communityScore = community?.length ? Math.min(community.length / 100, 1) : 0
-      const aiAnalysisCount = aiAnalysis?.length || 0
-      const processingJobsCount = processingJobs?.filter((p) => p.status === 'pending').length || 0
-
-      setMetrics({
-        totalAlbums,
-        totalImages,
-        totalViews,
-        totalLikes,
-        totalShares,
-        totalRevenue,
-        totalSubscribers,
-        communityScore,
-        aiAnalysisCount,
-        processingJobs: processingJobsCount,
-      })
-
-      // Calculate analytics data
-      const views = totalViews
-      const likes = totalLikes
-      const shares = totalShares
-      const downloads = analytics?.filter((a) => a.event_type === 'download').length || 0
-      const comments = community?.filter((c) => c.interaction_type === 'comment').length || 0
-      const revenue = totalRevenue
-      const engagement = totalImages ? ((views + likes + shares) / totalImages) * 100 : 0
-      const viralScore = shares > 0 ? (shares / views) * 100 : 0
-
+      // Calculate analytics data from metrics
       setAnalytics({
-        views,
-        likes,
-        shares,
-        downloads,
-        comments,
-        revenue,
-        engagement,
-        viralScore,
+        views: metricsData.totalViews,
+        likes: metricsData.totalLikes,
+        shares: metricsData.totalShares,
+        downloads: metricsData.downloadCount,
+        comments: metricsData.commentCount,
+        revenue: metricsData.totalRevenue,
+        engagement: metricsData.totalImages ? ((metricsData.totalViews + metricsData.totalLikes + metricsData.totalShares) / metricsData.totalImages) * 100 : 0,
+        viralScore: metricsData.totalShares > 0 ? (metricsData.totalShares / metricsData.totalViews) * 100 : 0,
       })
 
       // Calculate monetization data
-      const totalEarnings = totalRevenue
-      const premiumSubscribers = totalSubscribers
-      const revenueShare = 70
-      const monthlyRecurringRevenue = totalRevenue * 0.3 // Estimate
-      const lifetimeValue = totalRevenue
-      const conversionRate = views > 0 ? (likes / views) * 100 : 0
-      const averageOrderValue = monetization?.length ? totalRevenue / monetization.length : 0
-      const topRevenueSources = monetization?.slice(0, 5).map((m) => m.event_type) || []
-
       setMonetization({
-        totalEarnings,
-        premiumSubscribers,
-        revenueShare,
-        monthlyRecurringRevenue,
-        lifetimeValue,
-        conversionRate,
-        averageOrderValue,
-        topRevenueSources,
+        totalEarnings: metricsData.totalRevenue,
+        premiumSubscribers: metricsData.totalSubscribers,
+        revenueShare: 70,
+        monthlyRecurringRevenue: metricsData.totalRevenue * 0.3,
+        lifetimeValue: metricsData.totalRevenue,
+        conversionRate: metricsData.totalViews > 0 ? (metricsData.totalLikes / metricsData.totalViews) * 100 : 0,
+        averageOrderValue: 0,
+        topRevenueSources: [],
       })
 
       // Calculate community data
-      const activeFollowers = community?.filter((c) => c.interaction_type === 'follow').length || 0
-      const totalInteractions = community?.length || 0
-      const communityScoreValue = communityScore
-      const userGeneratedContent = community?.filter((c) => c.content).length || 0
-      const averageRating =
-        community?.filter((c) => c.rating).reduce((sum, c) => sum + (c.rating || 0), 0) /
-          (community?.filter((c) => c.rating).length || 1) || 0
-      const topContributors = community?.slice(0, 5).map((c) => c.user_id) || []
-
       setCommunity({
-        activeFollowers,
-        totalInteractions,
-        communityScore: communityScoreValue,
-        userGeneratedContent,
-        averageRating,
-        topContributors,
+        activeFollowers: metricsData.followerCount,
+        totalInteractions: metricsData.commentCount + metricsData.followerCount,
+        communityScore: metricsData.communityScore,
+        userGeneratedContent: 0,
+        averageRating: 0,
+        topContributors: [],
       })
 
-      // Calculate AI data
-      const analyzedImages = aiAnalysisCount
-      const averageConfidence =
-        aiAnalysis?.reduce((sum, a) => sum + (a.confidence_score || 0), 0) /
-          (aiAnalysis?.length || 1) || 0
-      const contentSafetyScore =
-        aiAnalysis?.reduce((sum, a) => sum + (a.content_safety_score || 0), 0) /
-          (aiAnalysis?.length || 1) || 0
-      const topTags = aiAnalysis?.flatMap((a) => a.tags || []).slice(0, 10) || []
-      const qualityMetrics = {
-        sharpness: 0.85,
-        brightness: 0.78,
-        contrast: 0.72,
-      }
-
-      setAI({
-        analyzedImages,
-        processingJobs: processingJobsCount,
-        averageConfidence,
-        contentSafetyScore,
-        topTags,
-        qualityMetrics,
-      })
-    } catch (error) {
-      console.error('Error loading enterprise data:', error)
-    } finally {
       setIsLoading(false)
     }
-  }
+  }, [metricsData])
 
   if (isLoading) {
     return (
@@ -318,7 +214,7 @@ export default function EnterpriseDashboard() {
             <Zap className="w-4 h-4" />
             <span>Enterprise Edition</span>
           </Badge>
-          <Button onClick={loadEnterpriseData} variant="outline">
+          <Button onClick={() => setIsLoading(true)} variant="outline">
             <Settings className="w-4 h-4 mr-2" />
             Refresh
           </Button>

@@ -1,11 +1,5 @@
 import type { Metadata } from 'next'
-import {
-  getImageTypes,
-  addImageType,
-  updateImageType,
-  deleteImageType,
-} from '@/app/actions/admin-tables'
-import { TableEditor } from '@/components/admin/table-editor'
+import { AdminTableEditor } from '@/components/admin/admin-table-editor'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,19 +8,10 @@ export const metadata: Metadata = {
   description: 'Manage image types for the application',
 }
 
-export default async function ImageTypesPage() {
-  const imageTypes = await getImageTypes()
-
+export default function ImageTypesPage() {
   return (
     <div className="p-4 space-y-6">
-      <TableEditor
-        title="Image Type"
-        items={imageTypes}
-        onAdd={addImageType}
-        onUpdate={updateImageType}
-        onDelete={deleteImageType}
-        hasDescription={true}
-      />
+      <AdminTableEditor title="Image Type" tableName="image_types" hasDescription={true} />
     </div>
   )
 }

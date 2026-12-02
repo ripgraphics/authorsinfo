@@ -1,6 +1,8 @@
 'use server'
 
-import { supabaseAdmin } from '@/lib/supabase/server'
+import { requireConvexUser } from '@/lib/auth/convex-ssr'
+import { fetchMutation, fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import type { Book } from '@/types/database'
 import { cleanSynopsis } from '@/utils/textUtils'
 
@@ -18,70 +20,26 @@ export async function addBookFromISBNDB(bookData: {
     return { success: false, error: 'Invalid book data provided' }
   }
   try {
-    // Check if the book already exists by ISBN
-    let existingBook = null
-    if (bookData.isbn) {
-      // Try to find by ISBN-10 first
-      const { data, error } = await supabaseAdmin
-        .from('books')
-        .select('id')
-        .eq('isbn10', bookData.isbn)
-        .single()
-      if (!error && data) {
-        existingBook = data
-      }
-    } else if (bookData.isbn13) {
-      const { data, error } = await supabaseAdmin
-        .from('books')
-        .select('id')
-        .eq('isbn13', bookData.isbn13)
-        .single()
-      if (!error && data) {
-        existingBook = data
-      }
-    }
-
-    if (existingBook) {
-      return { success: true, bookId: existingBook.id }
-    }
-
-    // Clean the synopsis text
-    const cleanedSynopsis = bookData.synopsis ? cleanSynopsis(bookData.synopsis) : null
-
-    // Validate and assign ISBNs to correct columns
     const { extractISBNs } = await import('@/utils/isbnUtils')
     const { isbn10, isbn13 } = extractISBNs({
       isbn: bookData.isbn,
       isbn13: bookData.isbn13,
     })
 
-    // Prepare the book data
-    const newBook: Partial<Book> = {
+    const result = await fetchMutation(api.mutations.bulk_import.addBook, {
       title: bookData.title,
-      isbn10: isbn10, // Validated ISBN-10
-      isbn13: isbn13, // Validated ISBN-13
-      publication_date: bookData.publish_date, // Use publication_date instead of publish_date
-      original_image_url: bookData.image,
-      synopsis: cleanedSynopsis,
-      author:
-        bookData.authors && bookData.authors.length > 0 ? bookData.authors[0] : 'Unknown Author', // Set primary author
-    }
+      isbn: isbn10 ?? undefined,
+      isbn13: isbn13 ?? undefined,
+      authors: bookData.authors,
+      publisher: bookData.publisher,
+      publishDate: bookData.publish_date,
+      image: bookData.image,
+      synopsis: bookData.synopsis ? cleanSynopsis(bookData.synopsis) : undefined,
+    })
 
-    // Insert the book
-    const { data, error } = await supabaseAdmin.from('books').insert(newBook).select('id').single()
-
-    if (error) {
-      console.error('Error adding book:', error)
-      return { success: false, error: error.message }
-    }
-
-    // If we have authors, we would need to handle them here
-    // This would involve either finding existing authors or creating new ones
-    // and then linking them to the book via a join table
-
-    return { success: true, bookId: data.id }
+    return { success: true, bookId: result.bookId }
   } catch (error) {
     console.error('Error adding book from ISBNDB:', error)
-    return { success: false, error: 'An unexpected error occurred' }
+    return { success: false, error: error instanceof Error ? error.message : 'An unexpected error occurred' }
   }
 }

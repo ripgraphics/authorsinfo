@@ -1,11 +1,5 @@
 import type { Metadata } from 'next'
-import {
-  getFormatTypes,
-  addFormatType,
-  updateFormatType,
-  deleteFormatType,
-} from '@/app/actions/admin-tables'
-import { TableEditor } from '@/components/admin/table-editor'
+import { AdminTableEditor } from '@/components/admin/admin-table-editor'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,19 +8,10 @@ export const metadata: Metadata = {
   description: 'Manage format types for the application',
 }
 
-export default async function FormatTypesPage() {
-  const formatTypes = await getFormatTypes()
-
+export default function FormatTypesPage() {
   return (
     <div className="p-4 space-y-6">
-      <TableEditor
-        title="Format Type"
-        items={formatTypes}
-        onAdd={addFormatType}
-        onUpdate={updateFormatType}
-        onDelete={deleteFormatType}
-        hasDescription={true}
-      />
+      <AdminTableEditor title="Format Type" tableName="format_types" hasDescription={true} />
     </div>
   )
 }

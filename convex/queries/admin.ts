@@ -4,6 +4,56 @@ import { getAuthUserId } from '@convex-dev/auth/server'
 import { components as c } from '../_generated/api'
 
 /**
+ * Book statistics by binding and format types — mirrors admin statistics page.
+ */
+export const getBookFormatStats = query({
+  args: {},
+  handler: async (ctx, _args) => {
+    const [books, bindingTypes, formatTypes] = await Promise.all([
+      ctx.db.query('books').collect(),
+      ctx.db.query('binding_types' as any).collect(),
+      ctx.db.query('format_types' as any).collect(),
+    ])
+
+    // Count books by binding_type_id
+    const bindingTypeCounts: Record<string, number> = {}
+    for (const book of books) {
+      const id = (book as any).binding_type_id
+      if (id) {
+        bindingTypeCounts[id] = (bindingTypeCounts[id] ?? 0) + 1
+      }
+    }
+
+    // Count books by format_type_id
+    const formatTypeCounts: Record<string, number> = {}
+    for (const book of books) {
+      const id = (book as any).format_type_id
+      if (id) {
+        formatTypeCounts[id] = (formatTypeCounts[id] ?? 0) + 1
+      }
+    }
+
+    // Build binding types with names and counts
+    const bindingTypesWithNames = bindingTypes
+      .map((type: any) => ({
+        name: type.name,
+        count: bindingTypeCounts[type._id] ?? 0,
+      }))
+      .filter((item: any) => item.count > 0)
+
+    // Build format types with names and counts
+    const formatTypesWithNames = formatTypes
+      .map((type: any) => ({
+        name: type.name,
+        count: formatTypeCounts[type._id] ?? 0,
+      }))
+      .filter((item: any) => item.count > 0)
+
+    return { bindingTypesWithNames, formatTypesWithNames }
+  },
+})
+
+/**
  * Check if the current user is an admin (role === 'admin' or 'super_admin').
  */
 export const isAdmin = query({
@@ -32,6 +82,17 @@ export const listBindingTypes = query({
 })
 
 /**
+ * List countries — mirrors GET /api/countries.
+ */
+export const listCountries = query({
+  args: {},
+  handler: async (ctx, _args) => {
+    const rows = await ctx.db.query('countries' as any).collect()
+    return rows.sort((a: any, b: any) => (a.name ?? '').localeCompare(b.name ?? ''))
+  },
+})
+
+/**
  * List format types — mirrors GET /api/admin/format-types.
  */
 export const listFormatTypes = query({
@@ -49,6 +110,39 @@ export const listStatuses = query({
   args: {},
   handler: async (ctx, _args) => {
     const rows = await ctx.db.query('statuses' as any).collect()
+    return rows.sort((a: any, b: any) => (a.name ?? '').localeCompare(b.name ?? ''))
+  },
+})
+
+/**
+ * List image types — mirrors GET /api/admin/image-types.
+ */
+export const listImageTypes = query({
+  args: {},
+  handler: async (ctx, _args) => {
+    const rows = await ctx.db.query('image_types' as any).collect()
+    return rows.sort((a: any, b: any) => (a.name ?? '').localeCompare(b.name ?? ''))
+  },
+})
+
+/**
+ * List book genres — mirrors GET /api/admin/book-genres.
+ */
+export const listBookGenres = query({
+  args: {},
+  handler: async (ctx, _args) => {
+    const rows = await ctx.db.query('book_genres' as any).collect()
+    return rows.sort((a: any, b: any) => (a.name ?? '').localeCompare(b.name ?? ''))
+  },
+})
+
+/**
+ * List roles — mirrors GET /api/admin/roles.
+ */
+export const listRoles = query({
+  args: {},
+  handler: async (ctx, _args) => {
+    const rows = await ctx.db.query('roles' as any).collect()
     return rows.sort((a: any, b: any) => (a.name ?? '').localeCompare(b.name ?? ''))
   },
 })
@@ -351,3 +445,48 @@ export const getSystemHealthMetrics = query({
   },
 })
 
+
+/**
+ * Enterprise dashboard metrics — combines album, image, analytics, community data.
+ */
+export const getEnterpriseDashboardMetrics = query({
+  args: {},
+  handler: async (ctx) => {
+    // Collect all needed data in parallel-ish fashion (sequential but fast)
+    const albums = await ctx.db.query('photo_albums' as any).collect()
+    const images = await ctx.db.query('album_images' as any).collect()
+    const photoAnalytics = await ctx.db.query('photo_analytics' as any).collect()
+    const aiAnalysis = await ctx.db.query('ai_image_analysis' as any).collect()
+    const processingJobs = await ctx.db.query('image_processing_jobs' as any).collect()
+    const community = await ctx.db.query('photo_community' as any).collect()
+    const monetization = await ctx.db.query('photo_monetization' as any).filter(q => q.eq(q.field('status'), 'completed')).take(1000)
+
+    // Calculate metrics
+    const totalAlbums = albums.length
+    const totalImages = images.length
+    const totalViews = photoAnalytics.filter((a: any) => a.event_type === 'view').length
+    const totalLikes = photoAnalytics.filter((a: any) => a.event_type === 'like').length
+    const totalShares = photoAnalytics.filter((a: any) => a.event_type === 'share').length
+    const totalRevenue = (monetization as any[]).reduce((sum: number, m: any) => sum + (m.amount || 0), 0)
+    const totalSubscribers = albums.filter((a: any) => a.premium_content).length
+    const communityScore = community.length ? Math.min(community.length / 100, 1) : 0
+    const aiAnalysisCount = aiAnalysis.length
+    const processingJobsCount = processingJobs.filter((p: any) => p.status === 'pending').length
+
+    return {
+      totalAlbums,
+      totalImages,
+      totalViews,
+      totalLikes,
+      totalShares,
+      totalRevenue,
+      totalSubscribers,
+      communityScore,
+      aiAnalysisCount,
+      processingJobs: processingJobsCount,
+      downloadCount: photoAnalytics.filter((a: any) => a.event_type === 'download').length,
+      commentCount: community.filter((c: any) => c.interaction_type === 'comment').length,
+      followerCount: community.filter((c: any) => c.interaction_type === 'follow').length,
+    }
+  },
+})

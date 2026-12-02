@@ -1,7 +1,8 @@
 'use server'
 
-import { createServerActionClientAsync } from '@/lib/supabase/client-helper'
-
+import { requireConvexUser } from '@/lib/auth/convex-ssr'
+import { fetchMutation, fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import { revalidatePath } from 'next/cache'
 
 export interface CreateActivityParams {
@@ -60,54 +61,33 @@ export async function createActivity(params: CreateActivityParams): Promise<{
   error?: string
 }> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: false, error: 'Authentication required' }
 
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
-
-    // Validate required fields
     if (!params.activity_type) {
       return { success: false, error: 'Activity type is required' }
     }
 
-    // Create the post (formerly activity)
-    const { data: activity, error } = await supabase
-      .from('posts')
-      .insert({
-        user_id: user.id,
-        activity_type: params.activity_type,
-        entity_type: params.entity_type || 'unknown',
-        entity_id: params.entity_id || null,
-        visibility: params.is_public === false ? 'private' : 'public',
-        metadata: params.metadata || {},
-        group_id: params.group_id || null,
-        book_id: params.book_id || null,
-        author_id: params.author_id || null,
-        event_id: params.event_id || null,
-        content: params.metadata?.text || params.metadata?.content || '',
-      } as any)
-      .select()
-      .single()
-
-    if (error) {
-      console.error('Error creating activity:', error)
-      return { success: false, error: 'Failed to create activity' }
-    }
+    await fetchMutation(api.mutations.activities.createActivity, {
+      activityType: params.activity_type,
+      entityType: params.entity_type,
+      entityId: params.entity_id,
+      isPublic: params.is_public,
+      metadata: params.metadata,
+      groupId: params.group_id,
+      bookId: params.book_id,
+      authorId: params.author_id,
+      eventId: params.event_id,
+    })
 
     // Revalidate relevant paths
     revalidatePath('/feed')
-    revalidatePath(`/profile/${user.id}`)
+    revalidatePath(`/profile/${authResult.context.user.id}`)
     if (params.group_id) {
       revalidatePath(`/groups/${params.group_id}`)
     }
 
-    return { success: true, activity: activity as Activity }
+    return { success: true }
   } catch (error) {
     console.error('Unexpected error creating activity:', error)
     return { success: false, error: 'Internal server error' }
@@ -127,37 +107,19 @@ export async function getUserFeedActivities(
   hasMore?: boolean
 }> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: false, error: 'Authentication required' }
 
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
+    const result = await fetchQuery(api.queries.activities.getUserFeedActivities, {
+      userId: authResult.context.user.id,
+      limit,
+      offset,
+    }) as any
 
-    // Use the fixed database function
-    const { data, error } = await supabase.rpc('get_user_feed_activities', {
-      p_user_id: user.id,
-      p_limit: limit,
-      p_offset: offset,
-    } as any)
+    const activities = result?.activities || []
+    const hasMore = result?.hasMore ?? false
 
-    if (error) {
-      console.error('Error fetching user activities:', error)
-      return { success: false, error: 'Failed to fetch activities' }
-    }
-
-    const activities = (data || []) as any[]
-    const hasMore = activities.length === limit
-
-    return {
-      success: true,
-      activities: activities as Activity[],
-      hasMore,
-    }
+    return { success: true, activities, hasMore }
   } catch (error) {
     console.error('Unexpected error fetching user activities:', error)
     return { success: false, error: 'Internal server error' }
@@ -177,37 +139,19 @@ export async function getPublicFeedActivities(
   hasMore?: boolean
 }> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    const currentUserId = authResult.ok ? authResult.context.user.id : undefined
 
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
+    const result = await fetchQuery(api.queries.activities.getPublicFeedActivities, {
+      currentUserId,
+      limit,
+      offset,
+    }) as any
 
-    // Use the public feed function
-    const { data, error } = await supabase.rpc('get_public_feed_activities', {
-      p_current_user_id: user.id,
-      p_limit: limit,
-      p_offset: offset,
-    } as any)
+    const activities = result?.activities || []
+    const hasMore = result?.hasMore ?? false
 
-    if (error) {
-      console.error('Error fetching public activities:', error)
-      return { success: false, error: 'Failed to fetch activities' }
-    }
-
-    const activities = (data || []) as any[]
-    const hasMore = activities.length === limit
-
-    return {
-      success: true,
-      activities: activities as Activity[],
-      hasMore,
-    }
+    return { success: true, activities, hasMore }
   } catch (error) {
     console.error('Unexpected error fetching public activities:', error)
     return { success: false, error: 'Internal server error' }
@@ -227,33 +171,15 @@ export async function toggleActivityLike(activityId: string): Promise<{
   error?: string
 }> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: false, error: 'Authentication required' }
 
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
+    const result = await fetchMutation(api.mutations.activities.toggleActivityLike, { activityId }) as any
 
-    // Use the database function to toggle like
-    const { data, error } = await supabase.rpc('toggle_activity_like', {
-      p_activity_id: activityId,
-      p_user_id: user.id,
-    } as any)
-
-    if (error) {
-      console.error('Error toggling like:', error)
-      return { success: false, error: 'Failed to toggle like' }
-    }
-
-    // Revalidate relevant paths
     revalidatePath('/feed')
-    revalidatePath(`/profile/${user.id}`)
+    revalidatePath(`/profile/${authResult.context.user.id}`)
 
-    return { success: true, result: data }
+    return { success: true, result: result.result }
   } catch (error) {
     console.error('Unexpected error toggling like:', error)
     return { success: false, error: 'Internal server error' }
@@ -275,39 +201,22 @@ export async function addActivityComment(
   error?: string
 }> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: false, error: 'Authentication required' }
 
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
-
-    // Validate comment text
     if (!commentText || commentText.trim().length === 0) {
       return { success: false, error: 'Comment text is required' }
     }
 
-    // Use the database function to add comment
-    const { data, error } = await supabase.rpc('add_activity_comment', {
-      p_activity_id: activityId,
-      p_user_id: user.id,
-      p_comment_text: commentText.trim(),
-    } as any)
+    const result = await fetchMutation(api.mutations.activities.addActivityComment, {
+      activityId,
+      commentText: commentText.trim(),
+    }) as any
 
-    if (error) {
-      console.error('Error adding comment:', error)
-      return { success: false, error: 'Failed to add comment' }
-    }
-
-    // Revalidate relevant paths
     revalidatePath('/feed')
-    revalidatePath(`/profile/${user.id}`)
+    revalidatePath(`/profile/${authResult.context.user.id}`)
 
-    return { success: true, result: data }
+    return { success: true, result: result.result }
   } catch (error) {
     console.error('Unexpected error adding comment:', error)
     return { success: false, error: 'Internal server error' }
@@ -323,99 +232,11 @@ export async function getActivityEngagement(activityId: string): Promise<{
   error?: string
 }> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: false, error: 'Authentication required' }
 
-    // Check authentication
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
-
-    // Get likes
-    const { data: likes, error: likesError } = await supabase
-      .from('activity_likes')
-      .select(
-        `
-        id,
-        user_id,
-        created_at,
-        user:user_id(
-          id,
-          email,
-          raw_user_meta_data
-        )
-      `
-      )
-      .eq('activity_id', activityId)
-      .order('created_at', { ascending: false })
-
-    if (likesError) {
-      console.error('Error fetching likes:', likesError)
-      return { success: false, error: 'Failed to fetch likes' }
-    }
-
-    // Get comments
-    const { data: comments, error: commentsError } = await supabase
-      .from('activity_comments')
-      .select(
-        `
-        id,
-        user_id,
-        comment_text,
-        created_at,
-        updated_at,
-        user:user_id(
-          id,
-          email,
-          raw_user_meta_data
-        )
-      `
-      )
-      .eq('activity_id', activityId)
-      .eq('is_deleted', false)
-      .order('created_at', { ascending: true })
-
-    if (commentsError) {
-      console.error('Error fetching comments:', commentsError)
-      return { success: false, error: 'Failed to fetch comments' }
-    }
-
-    // Process user data
-    const processedLikes = (likes || []).map((like: any) => ({
-      id: like.id,
-      user_id: like.user_id,
-      user_name:
-        like.user?.raw_user_meta_data?.name ||
-        like.user?.raw_user_meta_data?.full_name ||
-        like.user?.email ||
-        'Unknown User',
-      user_avatar_url: like.user?.raw_user_meta_data?.avatar_url || '',
-      created_at: like.created_at,
-    }))
-
-    const processedComments = (comments || []).map((comment: any) => ({
-      id: comment.id,
-      user_id: comment.user_id,
-      user_name:
-        comment.user?.raw_user_meta_data?.name ||
-        comment.user?.raw_user_meta_data?.full_name ||
-        comment.user?.email ||
-        'Unknown User',
-      user_avatar_url: comment.user?.raw_user_meta_data?.avatar_url || '',
-      comment_text: comment.comment_text,
-      created_at: comment.created_at,
-      updated_at: comment.updated_at,
-    }))
-
-    const engagement: ActivityEngagement = {
-      likes: processedLikes,
-      comments: processedComments,
-    }
-
-    return { success: true, engagement }
+    const result = await fetchQuery(api.queries.activities.getActivityEngagement, { activityId }) as any
+    return { success: true, engagement: result?.engagement }
   } catch (error) {
     console.error('Unexpected error fetching engagement:', error)
     return { success: false, error: 'Internal server error' }

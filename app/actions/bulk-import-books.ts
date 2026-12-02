@@ -936,10 +936,6 @@ export async function bulkImportBooks(isbns: string[]): Promise<ImportResult> {
                       alt_text: (imageData as { alt_text?: string }).alt_text || book.title,
                       source: 'isbndb_import',
                     },
-                    publish_status: 'published',
-                    published_at: new Date().toISOString(),
-                    created_at: new Date().toISOString(),
-                    updated_at: new Date().toISOString(),
                   })
                 }
               } catch (activityError) {

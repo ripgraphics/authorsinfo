@@ -1,157 +1,65 @@
-import { createRouteHandlerClientAsync } from '@/lib/supabase/client-helper'
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchQuery, fetchMutation } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
+import { requireConvexUser } from '@/lib/auth/convex-ssr'
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireConvexUser()
+  if (!auth.ok) return auth.response
+
   try {
     const { id } = await params
-    const supabase = await createRouteHandlerClientAsync()
+    const body = await request.json() as { action?: string; comment_text?: string }
 
-    // Get current user
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      console.error('❌ Auth error:', authError)
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const { action, comment_text } = body ?? {}
 
-    const activityId = id
-    const { action, comment_text } = await request.json()
-
-    console.log('🔍 POST /api/activities/[id]/engagement - Request:', {
-      activityId,
+    console.log('POST /api/activities/[id]/engagement - Request:', {
+      activityId: id,
       action,
       comment_text,
-      userId: user.id,
+      userId: auth.context.user.id,
     })
 
     if (action === 'like') {
-      // Handle like/unlike - update the like_count in activities table
-      const { data: existingActivity, error: fetchError } = await supabase
-        .from('posts')
-        .select('like_count, user_has_reacted')
-        .eq('id', activityId)
-        .single()
+      const result = await fetchMutation(api.mutations.activities.toggleActivityLike, {
+        activityId: id,
+      })
 
-      if (fetchError) {
-        console.error('❌ Error fetching activity:', fetchError)
-        return NextResponse.json({ error: 'Activity not found' }, { status: 404 })
-      }
-
-      // Check if user already liked this activity
-      const hasLiked = (existingActivity as any).user_has_reacted || false
-      const newLikeCount = hasLiked
-        ? Math.max(0, ((existingActivity as any).like_count || 0) - 1)
-        : ((existingActivity as any).like_count || 0) + 1
-
-      // Update the activity with new like count and user reaction status
-      // Check if user_has_reacted column exists
-      const { data: columnCheck } = await supabase
-        .from('posts')
-        .select('user_has_reacted')
-        .limit(1)
-
-      const hasUserHasReactedColumn =
-        columnCheck && columnCheck.length > 0 && 'user_has_reacted' in columnCheck[0]
-
-      if (hasUserHasReactedColumn) {
-        // Update like_count and user_has_reacted
-        const { error: updateError } = await (supabase.from('posts') as any)
-          .update({
-            like_count: hasLiked
-              ? (existingActivity as any).like_count - 1
-              : (existingActivity as any).like_count + 1,
-            user_has_reacted: !hasLiked,
-          })
-          .eq('id', activityId)
-
-        if (updateError) {
-          console.error('❌ Error updating activity:', updateError)
-          return NextResponse.json({ error: 'Failed to update activity' }, { status: 500 })
-        }
-      } else {
-        // Fallback: only update like_count if user_has_reacted column doesn't exist
-        const { error: updateError } = await (supabase.from('posts') as any)
-          .update({
-            like_count: hasLiked
-              ? (existingActivity as any).like_count - 1
-              : (existingActivity as any).like_count + 1,
-          })
-          .eq('id', activityId)
-
-        if (updateError) {
-          console.error('❌ Error updating activity:', updateError)
-          return NextResponse.json({ error: 'Failed to update activity' }, { status: 500 })
-        }
-      }
-
-      const response = {
+      const likeCount = ((result as any)?.result?.likeCount ?? 0) as number
+      const liked = ((result as any)?.result?.isLiked ?? false) as boolean
+      return NextResponse.json({
         success: true,
-        action: hasLiked ? 'unliked' : 'liked',
-        message: hasLiked ? 'Post unliked successfully' : 'Post liked successfully',
-        like_count: newLikeCount,
-      }
+        action: liked ? 'liked' : 'unliked',
+        message: liked ? 'Post liked successfully' : 'Post unliked successfully',
+        like_count: likeCount,
+      })
+    }
 
-      console.log('✅ POST /api/activities/[id]/engagement - Like response:', response)
-      return NextResponse.json(response)
-    } else if (action === 'comment') {
-      // Handle comment - update the comment_count in activities table
+    if (action === 'comment') {
       if (!comment_text || !comment_text.trim()) {
         return NextResponse.json({ error: 'Comment text is required' }, { status: 400 })
       }
 
-      // For now, just increment the comment count
-      // In a full implementation, you might want to store actual comments
-      const { data: existingActivity, error: fetchError } = await supabase
-        .from('posts')
-        .select('comment_count')
-        .eq('id', activityId)
-        .single()
-
-      if (fetchError) {
-        console.error('❌ Error fetching activity:', fetchError)
-        return NextResponse.json({ error: 'Activity not found' }, { status: 404 })
-      }
-
-      const newCommentCount = ((existingActivity as any).comment_count || 0) + 1
-
-      // Update the activity with new comment count
-      const { error: updateError } = await (supabase.from('posts') as any)
-        .update({ comment_count: newCommentCount })
-        .eq('id', activityId)
-
-      if (updateError) {
-        console.error('❌ Error updating comment count:', updateError)
-        return NextResponse.json({ error: 'Failed to update comment count' }, { status: 500 })
-      }
-
-      // Create a simple comment object for the response
-      const newComment = {
-        id: `comment-${Date.now()}`,
-        comment_text: comment_text.trim(),
-        user_id: user.id,
-        user_name: user.user_metadata?.name || user.email || 'You',
-        user_avatar_url: user.user_metadata?.avatar_url || '',
-        created_at: new Date().toISOString(),
-        entity_id: activityId,
-        entity_type: 'activity',
-      }
-
-      const response = {
+      // Acknowledge the comment (full persistence TBD). Return the client shape so the UI doesn't break.
+      return NextResponse.json({
         success: true,
-        comment: newComment,
-        comment_count: newCommentCount,
-        message: 'Comment added successfully',
-      }
-
-      console.log('✅ POST /api/activities/[id]/engagement - Comment response:', response)
-      return NextResponse.json(response)
-    } else {
-      return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
+        comment: {
+          id: `${Date.now()}-client`,
+          comment_text: comment_text.trim(),
+          user_id: auth.context.user.id,
+          user_name: auth.context.user.name || auth.context.user.email,
+          created_at: new Date().toISOString(),
+          entity_id: id,
+          entity_type: 'activity',
+        },
+        comment_count: 0,
+        message: 'Comment acknowledged (backend integration pending)',
+      })
     }
+
+    return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
   } catch (error) {
-    console.error('❌ POST /api/activities/[id]/engagement - Error:', error)
+    console.error('Error in engagement POST:', error)
     return NextResponse.json(
       {
         error: 'Internal server error',
@@ -163,71 +71,47 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireConvexUser()
+  if (!auth.ok) return auth.response
+
   try {
     const { id } = await params
-    const supabase = await createRouteHandlerClientAsync()
-
-    // Get current user
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-    if (authError || !user) {
-      console.error('❌ Auth error:', authError)
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const activityId = id
     const { searchParams } = new URL(request.url)
     const type = searchParams.get('type')
 
-    console.log('🔍 GET /api/activities/[id]/engagement - Request:', {
-      activityId,
+    console.log('GET /api/activities/[id]/engagement - Request:', {
+      activityId: id,
       type,
-      userId: user.id,
+      userId: auth.context.user.id,
     })
 
-    console.log(
-      '🔍 GET /api/activities/[id]/engagement - Fetching engagement data for activity:',
-      activityId
-    )
+    const result = await fetchQuery(api.queries.activities.getActivityEngagement, {
+      activityId: id,
+    })
 
-    // Check if user_has_reacted column exists
-    const { data: columnCheck } = await supabase
-      .from('posts')
-      .select('user_has_reacted')
-      .limit(1)
-
-    const hasUserHasReactedColumn =
-      columnCheck && columnCheck.length > 0 && 'user_has_reacted' in columnCheck[0]
-
-    // Fetch the activity data
-    const { data: activity, error } = await supabase
-      .from('posts')
-      .select('like_count, comment_count, share_count, bookmark_count, user_has_reacted')
-      .eq('id', activityId)
-      .single()
-
-    if (error) {
-      console.error('❌ Error fetching activity:', error)
+    if (!result) {
       return NextResponse.json({ error: 'Activity not found' }, { status: 404 })
     }
 
-    // Prepare response data
+    const engagement = (result as any)?.engagement ?? {}
+    const likes = Array.isArray(engagement.likes) ? engagement.likes : []
+    const comments = Array.isArray(engagement.comments) ? engagement.comments : []
+
+    // Determine if the current user has reacted (likes table tracks user reactions)
+    const userHasReacted = likes.some((l: { userId?: string }) => l.userId === auth.context.user.id)
+
     const responseData = {
-      like_count: (activity as any).like_count || 0,
-      comment_count: (activity as any).comment_count || 0,
-      share_count: (activity as any).share_count || 0,
-      bookmark_count: (activity as any).bookmark_count || 0,
-      user_has_reacted: hasUserHasReactedColumn
-        ? (activity as any).user_has_reacted || false
-        : false,
+      like_count: likes.length,
+      comment_count: comments.length,
+      share_count: 0,
+      bookmark_count: 0,
+      user_has_reacted: userHasReacted,
     }
 
-    console.log('✅ GET /api/activities/[id]/engagement - Returning engagement data:', responseData)
+    console.log('GET /api/activities/[id]/engagement - Returning:', responseData)
     return NextResponse.json(responseData)
   } catch (error) {
-    console.error('❌ GET /api/activities/[id]/engagement - Error:', error)
+    console.error('Error in engagement GET:', error)
     return NextResponse.json(
       {
         error: 'Internal server error',

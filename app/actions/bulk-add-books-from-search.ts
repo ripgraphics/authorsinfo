@@ -228,10 +228,6 @@ export async function bulkAddBooksFromSearch(bookObjects: any[]): Promise<BulkAd
                           alt_text: bookData.title || 'Book cover',
                           source: 'isbndb_import',
                         },
-                        publish_status: 'published',
-                        published_at: new Date().toISOString(),
-                        created_at: new Date().toISOString(),
-                        updated_at: new Date().toISOString(),
                       })
                     }
                   } catch (activityError) {

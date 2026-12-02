@@ -1,8 +1,9 @@
 'use server'
 
-import { createServerActionClientAsync } from '@/lib/supabase/client-helper'
+import { requireConvexUser } from '@/lib/auth/convex-ssr'
+import { fetchMutation, fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import { revalidatePath } from 'next/cache'
-import { supabaseAdmin } from '@/lib/supabase/server'
 
 export interface FollowResponse {
   success: boolean
@@ -10,99 +11,21 @@ export interface FollowResponse {
   isFollowing?: boolean
 }
 
-// Helper function to convert followingId to UUID
-function convertToUUID(followingId: string | number): string {
-  if (typeof followingId === 'string') {
-    return followingId
-  }
-  return followingId.toString()
-}
-
-// Cache for target type lookups to avoid repeated database calls
-const targetTypeCache = new Map<string, string>()
-
-// Helper function to get target type ID with caching
-async function getTargetTypeId(targetType: string): Promise<string | null> {
-  // Check cache first
-  if (targetTypeCache.has(targetType)) {
-    return targetTypeCache.get(targetType)!
-  }
-
-  // Get target type ID using admin client
-  const { data: targetTypeData, error: targetTypeError } = await supabaseAdmin
-    .from('follow_target_types')
-    .select('id')
-    .eq('name', targetType)
-    .single()
-
-  if (targetTypeError || !targetTypeData) {
-    console.error('Server: Target type error:', targetTypeError)
-    return null
-  }
-
-  // Cache the result
-  targetTypeCache.set(targetType, targetTypeData.id)
-  return targetTypeData.id
-}
-
 export async function followEntity(
   followingId: string | number,
   targetType: string
 ): Promise<FollowResponse> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: false, error: 'Authentication required' }
 
-    // Get current user
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
+    const followingIdStr = typeof followingId === 'string' ? followingId : followingId.toString()
 
-    if (userError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
-
-    // Prevent users from following themselves
-    if (user.id === followingId) {
-      return { success: false, error: 'You cannot follow yourself' }
-    }
-
-    // Get target type ID with caching
-    const targetTypeId = await getTargetTypeId(targetType)
-    if (!targetTypeId) {
-      return { success: false, error: `Invalid target type: ${targetType}` }
-    }
-
-    // Convert followingId to UUID string
-    const followingIdUUID = convertToUUID(followingId)
-
-    // Check if already following using direct SQL
-    const { data: existingFollow, error: checkError } = await supabaseAdmin.rpc(
-      'check_existing_follow',
-      {
-        p_follower_id: user.id,
-        p_following_id: followingIdUUID,
-        p_target_type_id: targetTypeId,
-      }
-    )
-
-    if (existingFollow && existingFollow.follow_exists) {
-      return { success: false, error: 'Already following this entity' }
-    }
-
-    // Insert follow record using direct SQL to bypass any triggers
-    const { data, error } = await supabaseAdmin.rpc('insert_follow_record', {
-      p_follower_id: user.id,
-      p_following_id: followingIdUUID,
-      p_target_type_id: targetTypeId,
+    const result = await fetchMutation(api.mutations.follows.followEntity, {
+      followingId: followingIdStr,
+      targetType,
     })
 
-    if (error) {
-      console.error('Server: Error following entity:', error)
-      return { success: false, error: error.message || 'Database error occurred' }
-    }
-
-    // Revalidate relevant pages
     revalidatePath('/profile/[id]', 'page')
     revalidatePath('/books/[id]', 'page')
 
@@ -118,49 +41,16 @@ export async function unfollowEntity(
   targetType: string
 ): Promise<FollowResponse> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: false, error: 'Authentication required' }
 
-    // Get current user
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
+    const followingIdStr = typeof followingId === 'string' ? followingId : followingId.toString()
 
-    if (userError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
-
-    // Prevent users from unfollowing themselves
-    if (user.id === followingId) {
-      return { success: false, error: 'You cannot unfollow yourself' }
-    }
-
-    // Get target type ID with caching
-    const targetTypeId = await getTargetTypeId(targetType)
-    if (!targetTypeId) {
-      return { success: false, error: `Invalid target type: ${targetType}` }
-    }
-
-    // Convert followingId to UUID string
-    const followingIdUUID = convertToUUID(followingId)
-
-    // Delete follow record using direct SQL
-    const { data, error } = await supabaseAdmin.rpc('delete_follow_record', {
-      p_follower_id: user.id,
-      p_following_id: followingIdUUID,
-      p_target_type_id: targetTypeId,
+    const result = await fetchMutation(api.mutations.follows.unfollowEntity, {
+      followingId: followingIdStr,
+      targetType,
     })
 
-    if (error) {
-      console.error('Server: Error unfollowing entity:', error)
-      return { success: false, error: error.message || 'Database error occurred' }
-    }
-
-    if (!data) {
-      return { success: false, error: 'Not following this entity' }
-    }
-
-    // Revalidate relevant pages
     revalidatePath('/profile/[id]', 'page')
     revalidatePath('/books/[id]', 'page')
 
@@ -176,40 +66,22 @@ export async function isFollowing(
   targetType: string
 ): Promise<FollowResponse> {
   try {
-    const supabase = await createServerActionClientAsync()
+    const authResult = await requireConvexUser()
+    if (!authResult.ok) return { success: true, isFollowing: false }
 
-    // Get current user
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
+    const followingIdStr = typeof followingId === 'string' ? followingId : followingId.toString()
 
-    if (userError || !user) {
-      return { success: true, isFollowing: false }
-    }
+    // Get current user to find their userId
+    const currentUser = await fetchQuery(api.auth.getCurrentUser, {})
+    const userId = currentUser?.supabaseId ?? currentUser?.userId
 
-    // Get target type ID with caching
-    const targetTypeId = await getTargetTypeId(targetType)
-    if (!targetTypeId) {
-      return { success: false, error: `Invalid target type: ${targetType}`, isFollowing: false }
-    }
-
-    // Convert followingId to UUID string
-    const followingIdUUID = convertToUUID(followingId)
-
-    // Check follow status using direct SQL
-    const { data, error } = await supabaseAdmin.rpc('check_is_following', {
-      p_follower_id: user.id,
-      p_following_id: followingIdUUID,
-      p_target_type_id: targetTypeId,
+    const result = await fetchQuery(api.queries.follows.checkFollowStatus, {
+      entityId: followingIdStr,
+      entityType: targetType,
+      userId: userId,
     })
 
-    if (error) {
-      console.error('Server: Error checking follow status:', error)
-      return { success: false, error: error.message, isFollowing: false }
-    }
-
-    return { success: true, isFollowing: data || false }
+    return { success: true, isFollowing: result.isFollowing }
   } catch (error: any) {
     console.error('Server: Error checking follow status:', error)
     return {

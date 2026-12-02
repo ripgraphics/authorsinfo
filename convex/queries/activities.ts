@@ -195,3 +195,34 @@ export const getGroupActivities = query({
   },
 })
 
+
+/**
+ * Get photo analytics — mirrors admin dashboard metrics.
+ */
+export const getPhotoAnalytics = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = Math.min(args.limit ?? 50, 100)
+    return (await ctx.db.query('photo_analytics' as any).take(limit)) as any[]
+  },
+})
+
+/**
+ * Get AI image analysis results.
+ */
+export const getAIImageAnalysis = query({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db.query('ai_image_analysis' as any).collect()
+  },
+})
+
+/**
+ * Get image processing jobs.
+ */
+export const getImageProcessingJobs = query({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db.query('image_processing_jobs' as any).collect()
+  },
+})

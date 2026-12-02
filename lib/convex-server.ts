@@ -478,9 +478,41 @@ export async function getReviewsByBookFromConvex(bookId: string): Promise<any[]>
   }
 }
 
-// Import transform functions from separate module
-export { 
-  transformConvexBookToSupabase, 
-  transformConvexAuthorToSupabase, 
-  transformConvexPublisherToSupabase 
+// ══════════════════════════════════════════════════════════════
+// ENTITY TYPES (legacy Supabase → Convex)
+// ══════════════════════════════════════════════════════════════
+
+export async function getEntityTypeIdFromConvex(entityTypeName: string): Promise<string | null> {
+  try {
+    const id = await convexQuery<string | null>(api.queries.entity_types.getEntityTypeId, {
+      entityTypeName,
+    })
+    return id ?? null
+  } catch (error) {
+    console.error('getEntityTypeIdFromConvex failed:', error)
+    return null
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// USERS BY PERMALINK
+// ══════════════════════════════════════════════════════════════
+
+export async function getUserByPermalinkOrIdFromConvex(id: string): Promise<any | null> {
+  try {
+    const user = await convexQuery<any | null>(api.queries.users_by_permalink.getUserByPermalinkOrId, {
+      id,
+    })
+    return user
+  } catch (error) {
+    console.error('getUserByPermalinkOrIdFromConvex failed:', error)
+    return null
+  }
+}
+// Re-export transforms from the shared transforms module so consumers like
+// app/actions/data.ts and page-level actions keep importing them unchanged.
+export {
+  transformConvexBookToSupabase,
+  transformConvexAuthorToSupabase,
+  transformConvexPublisherToSupabase,
 } from './convex-transforms'

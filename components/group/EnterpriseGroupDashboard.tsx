@@ -1,15 +1,15 @@
-'use client'
+﻿'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
-import { createBrowserClient } from '@supabase/ssr'
-import type { Database } from '@/types/database'
+import { useQuery } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 
-// Import sub-components (to be created next)
+// Import sub-components (now Convex-enabled)
 import GroupAnalytics from './GroupAnalytics'
 import ContentModeration from './ContentModeration'
 import AuditLog from './AuditLog'
@@ -36,67 +36,10 @@ export default function EnterpriseGroupDashboard({
   permissions,
 }: EnterpriseGroupDashboardProps) {
   const [activeTab, setActiveTab] = useState('overview')
-  const [groupData, setGroupData] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const group = useQuery(api.queries.groups.getGroup, { id: groupId })
+  const analytics = useQuery(api.queries.groups.listGroupAnalytics, { groupId }) ?? []
 
-  const supabase = createBrowserClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
   const { toast } = useToast()
-
-  useEffect(() => {
-    async function fetchGroupData() {
-      try {
-        const { data, error } = await supabase
-          .from('groups')
-          .select(
-            `
-            *,
-            group_settings (*),
-            group_analytics (
-              total_members,
-              active_members,
-              new_members,
-              total_content,
-              new_content,
-              engagement_metrics,
-              content_metrics
-            )
-          `
-          )
-          .eq('id', groupId)
-          .single()
-
-        if (error) throw error
-        setGroupData(data)
-      } catch (err: any) {
-        setError(err.message)
-        toast({
-          title: 'Error',
-          description: 'Failed to load group data',
-          variant: 'destructive',
-        })
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchGroupData()
-  }, [groupId, supabase, toast])
-
-  if (loading) {
-    return <div>Loading enterprise dashboard...</div>
-  }
-
-  if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
-    )
-  }
 
   return (
     <div className="space-y-6">
@@ -128,10 +71,10 @@ export default function EnterpriseGroupDashboard({
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">
-                      {groupData?.group_analytics?.total_members || 0}
+                      {group?.memberCount || analytics[analytics.length - 1]?.total_members || 0}
                     </div>
                     <div className="text-sm text-muted-foreground">
-                      {groupData?.group_analytics?.new_members || 0} new this week
+                      {analytics[analytics.length - 1]?.new_members || 0} new this week
                     </div>
                   </CardContent>
                 </Card>
@@ -142,12 +85,14 @@ export default function EnterpriseGroupDashboard({
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">
-                      {groupData?.group_analytics?.active_members || 0}
+                      {analytics[analytics.length - 1]?.active_members || 0}
                     </div>
                     <div className="text-sm text-muted-foreground">
                       {Math.round(
-                        ((groupData?.group_analytics?.active_members || 0) /
-                          (groupData?.group_analytics?.total_members || 1)) *
+                        ((analytics[analytics.length - 1]?.active_members || 0) /
+                          (group?.memberCount ||
+                            analytics[analytics.length - 1]?.total_members ||
+                            1)) *
                           100
                       )}
                       % engagement rate
@@ -161,10 +106,10 @@ export default function EnterpriseGroupDashboard({
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">
-                      {groupData?.group_analytics?.total_content || 0}
+                      {analytics[analytics.length - 1]?.total_content || 0}
                     </div>
                     <div className="text-sm text-muted-foreground">
-                      {groupData?.group_analytics?.new_content || 0} new this week
+                      {analytics[analytics.length - 1]?.new_content || 0} new this week
                     </div>
                   </CardContent>
                 </Card>

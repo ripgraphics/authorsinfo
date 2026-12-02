@@ -1,6 +1,6 @@
-'use client'
+﻿'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -9,170 +9,81 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ReusableModal } from '@/components/ui/reusable-modal'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { createBrowserClient } from '@supabase/ssr'
 import { useToast } from '@/hooks/use-toast'
-import type { Database } from '@/types/database'
+import { useQuery, useMutation } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 
 interface PermissionsManagerProps {
   groupId: string
 }
 
-interface Role {
-  id: string
-  name: string
-  description: string
-  is_custom: boolean
-  permissions: {
-    manageRoles: boolean
-    manageMembers: boolean
-    manageSettings: boolean
-    manageContent: boolean
-    viewAnalytics: boolean
-    moderateContent: boolean
-    createContent: boolean
-    editContent: boolean
-    deleteContent: boolean
-    inviteMembers: boolean
-    removeMembers: boolean
-    [key: string]: boolean
-  }
-  created_at: string
-  updated_at: string
-}
-
-interface Member {
-  id: string
-  user_id: string
-  role_id: string
-  joined_at: string
-  user: {
-    id: string
-    email: string
-    full_name: string
-  }
-  role: Role
-}
-
 export default function PermissionsManager({ groupId }: PermissionsManagerProps) {
-  const [roles, setRoles] = useState<Role[]>([])
-  const [members, setMembers] = useState<Member[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selectedRole, setSelectedRole] = useState<Role | null>(null)
-  const [newRole, setNewRole] = useState({
-    name: '',
-    description: '',
-    permissions: {} as Role['permissions'],
-  })
   const [showNewRoleDialog, setShowNewRoleDialog] = useState(false)
+  const [newRoleName, setNewRoleName] = useState('')
+  const [newRoleDesc, setNewRoleDesc] = useState('')
+  const [newRolePerms, setNewRolePerms] = useState<Record<string, boolean>>({})
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
+  const [editingRole, setEditingRole] = useState<{
+    name: string
+    description: string
+    permissions: Record<string, boolean>
+  } | null>(null)
 
-  const supabase = createBrowserClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const roles = useQuery(api.queries.groups.listGroupRoles, { groupId }) ?? []
+  const members = useQuery(api.queries.groups.getGroupMembers, { groupId }) ?? []
+
+  const createRole = useMutation(api.mutations.groups.createGroupRole)
+  const updateRole = useMutation(api.mutations.groups.updateGroupRole)
+  const deleteRole = useMutation(api.mutations.groups.deleteGroupRole)
+  const updateMember = useMutation(api.mutations.groups.updateGroupMember)
+
   const { toast } = useToast()
 
-  useEffect(() => {
-    fetchRolesAndMembers()
-  }, [])
-
-  async function fetchRolesAndMembers() {
-    try {
-      setLoading(true)
-
-      // Fetch roles
-      const { data: rolesData, error: rolesError } = await supabase
-        .from('group_roles')
-        .select('*')
-        .eq('group_id', groupId)
-        .order('created_at', { ascending: true })
-
-      if (rolesError) throw rolesError
-      setRoles(rolesData || [])
-
-      // Fetch members with their roles
-      const { data: membersData, error: membersError } = await supabase
-        .from('group_members')
-        .select(
-          `
-          *,
-          user:user_id(id, email, full_name),
-          role:role_id(*)
-        `
-        )
-        .eq('group_id', groupId)
-
-      if (membersError) throw membersError
-      setMembers(membersData || [])
-    } catch (err: any) {
-      toast({
-        title: 'Error',
-        description: 'Failed to load roles and members',
-        variant: 'destructive',
-      })
-    } finally {
-      setLoading(false)
-    }
-  }
-
   async function handleCreateRole() {
+    if (!newRoleName.trim()) {
+      toast({ title: 'Error', description: 'Role name is required', variant: 'destructive' })
+      return
+    }
     try {
-      const { data, error } = await (supabase.from('group_roles') as any)
-        .insert({
-          group_id: groupId,
-          name: newRole.name,
-          description: newRole.description,
-          permissions: newRole.permissions,
-          is_custom: true,
-        })
-        .select()
-        .single()
-
-      if (error) throw error
-
-      setRoles([...roles, data])
+      await createRole({
+        groupId,
+        name: newRoleName.trim(),
+        description: newRoleDesc || undefined,
+        permissions: Object.entries(newRolePerms)
+          .filter(([, v]) => v)
+          .map(([k]) => k),
+      })
       setShowNewRoleDialog(false)
-      setNewRole({
-        name: '',
-        description: '',
-        permissions: {} as Role['permissions'],
-      })
-
-      toast({
-        title: 'Success',
-        description: 'Role created successfully',
-      })
+      setNewRoleName('')
+      setNewRoleDesc('')
+      setNewRolePerms({})
+      toast({ title: 'Success', description: 'Role created successfully' })
     } catch (err: any) {
       toast({
         title: 'Error',
-        description: 'Failed to create role',
+        description: err?.message ?? 'Failed to create role',
         variant: 'destructive',
       })
     }
   }
 
-  async function handleUpdateRole(role: Role) {
+  async function handleUpdateRole() {
+    if (!selectedRoleId || !editingRole) return
     try {
-      const { error } = await (supabase.from('group_roles') as any)
-        .update({
-          name: role.name,
-          description: role.description,
-          permissions: role.permissions,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', role.id)
-
-      if (error) throw error
-
-      setRoles(roles.map((r) => (r.id === role.id ? role : r)))
-      toast({
-        title: 'Success',
-        description: 'Role updated successfully',
+      await updateRole({
+        groupId,
+        roleId: selectedRoleId,
+        name: editingRole.name.trim(),
+        description: editingRole.description || undefined,
+        permissions: Object.entries(editingRole.permissions)
+          .filter(([, v]) => v)
+          .map(([k]) => k),
       })
+      toast({ title: 'Success', description: 'Role updated successfully' })
     } catch (err: any) {
       toast({
         title: 'Error',
-        description: 'Failed to update role',
+        description: err?.message ?? 'Failed to update role',
         variant: 'destructive',
       })
     }
@@ -180,43 +91,27 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
 
   async function handleDeleteRole(roleId: string) {
     try {
-      const { error } = await supabase.from('group_roles').delete().eq('id', roleId)
-
-      if (error) throw error
-
-      setRoles(roles.filter((r) => r.id !== roleId))
-      setSelectedRole(null)
-      toast({
-        title: 'Success',
-        description: 'Role deleted successfully',
-      })
+      await deleteRole({ groupId, roleId })
+      setSelectedRoleId(null)
+      setEditingRole(null)
+      toast({ title: 'Success', description: 'Role deleted successfully' })
     } catch (err: any) {
       toast({
         title: 'Error',
-        description: 'Failed to delete role',
+        description: err?.message ?? 'Failed to delete role',
         variant: 'destructive',
       })
     }
   }
 
-  async function handleUpdateMemberRole(memberId: string, roleId: string) {
+  async function handleUpdateMemberRole(userId: string, roleId: string) {
     try {
-      const { error } = await (supabase.from('group_members') as any)
-        .update({ role_id: roleId })
-        .eq('id', memberId)
-
-      if (error) throw error
-
-      // Refresh members list
-      await fetchRolesAndMembers()
-      toast({
-        title: 'Success',
-        description: 'Member role updated successfully',
-      })
+      await updateMember({ groupId, userId, roleId })
+      toast({ title: 'Success', description: 'Member role updated successfully' })
     } catch (err: any) {
       toast({
         title: 'Error',
-        description: 'Failed to update member role',
+        description: err?.message ?? 'Failed to update member role',
         variant: 'destructive',
       })
     }
@@ -235,6 +130,10 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
     { key: 'inviteMembers', label: 'Invite Members' },
     { key: 'removeMembers', label: 'Remove Members' },
   ]
+
+  function togglePermission(perms: Record<string, boolean>, key: string): Record<string, boolean> {
+    return { ...perms, [key]: !perms[key] }
+  }
 
   return (
     <div className="space-y-6">
@@ -256,30 +155,23 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
                   open={showNewRoleDialog}
                   onOpenChange={setShowNewRoleDialog}
                   title="Create New Role"
-                  footer={
-                    <Button onClick={handleCreateRole}>Create Role</Button>
-                  }
+                  footer={<Button onClick={handleCreateRole}>Create Role</Button>}
                 >
                   <div className="space-y-4">
                     <div>
                       <Label htmlFor="name">Role Name</Label>
                       <Input
                         id="name"
-                        value={newRole.name}
-                        onChange={(e) => setNewRole({ ...newRole, name: e.target.value })}
+                        value={newRoleName}
+                        onChange={(e) => setNewRoleName(e.target.value)}
                       />
                     </div>
                     <div>
                       <Label htmlFor="description">Description</Label>
                       <Input
                         id="description"
-                        value={newRole.description}
-                        onChange={(e) =>
-                          setNewRole({
-                            ...newRole,
-                            description: e.target.value,
-                          })
-                        }
+                        value={newRoleDesc}
+                        onChange={(e) => setNewRoleDesc(e.target.value)}
                       />
                     </div>
                     <div className="space-y-2">
@@ -289,15 +181,9 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
                           <Label htmlFor={key}>{label}</Label>
                           <Switch
                             id={key}
-                            checked={newRole.permissions[key] || false}
-                            onCheckedChange={(checked) =>
-                              setNewRole({
-                                ...newRole,
-                                permissions: {
-                                  ...newRole.permissions,
-                                  [key]: checked,
-                                },
-                              })
+                            checked={newRolePerms[key] || false}
+                            onCheckedChange={() =>
+                              setNewRolePerms((prev) => togglePermission(prev, key))
                             }
                           />
                         </div>
@@ -312,13 +198,25 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
                   <CardContent className="p-4">
                     <ScrollArea className="h-[500px]">
                       <div className="space-y-2">
-                        {roles.map((role) => (
+                        {(roles as any[]).map((role) => (
                           <div
-                            key={role.id}
+                            key={role._id}
                             className={`p-3 rounded-lg cursor-pointer transition-colors ${
-                              selectedRole?.id === role.id ? 'bg-primary/10' : 'hover:bg-muted'
+                              selectedRoleId === role._id ? 'bg-primary/10' : 'hover:bg-muted'
                             }`}
-                            onClick={() => setSelectedRole(role)}
+                            onClick={() => {
+                              setSelectedRoleId(role._id)
+                              setEditingRole({
+                                name: role.name ?? '',
+                                description: role.description ?? '',
+                                permissions: Array.isArray(role.permissions)
+                                  ? (role.permissions as any[]).reduce<Record<string, boolean>>(
+                                      (acc, p) => ({ ...acc, [p]: true }),
+                                      {}
+                                    )
+                                  : ((role.permissions as any) ?? {}),
+                              })
+                            }}
                           >
                             <div className="font-medium">{role.name}</div>
                             <div className="text-sm text-muted-foreground">{role.description}</div>
@@ -331,18 +229,15 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
 
                 <Card className="col-span-1">
                   <CardContent className="p-4">
-                    {selectedRole ? (
+                    {editingRole ? (
                       <div className="space-y-4">
                         <div>
                           <Label htmlFor="edit-name">Role Name</Label>
                           <Input
                             id="edit-name"
-                            value={selectedRole.name}
+                            value={editingRole.name}
                             onChange={(e) =>
-                              setSelectedRole({
-                                ...selectedRole,
-                                name: e.target.value,
-                              })
+                              setEditingRole({ ...editingRole, name: e.target.value })
                             }
                           />
                         </div>
@@ -350,12 +245,9 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
                           <Label htmlFor="edit-description">Description</Label>
                           <Input
                             id="edit-description"
-                            value={selectedRole.description}
+                            value={editingRole.description}
                             onChange={(e) =>
-                              setSelectedRole({
-                                ...selectedRole,
-                                description: e.target.value,
-                              })
+                              setEditingRole({ ...editingRole, description: e.target.value })
                             }
                           />
                         </div>
@@ -366,14 +258,11 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
                               <Label htmlFor={`edit-${key}`}>{label}</Label>
                               <Switch
                                 id={`edit-${key}`}
-                                checked={selectedRole.permissions[key] || false}
-                                onCheckedChange={(checked) =>
-                                  setSelectedRole({
-                                    ...selectedRole,
-                                    permissions: {
-                                      ...selectedRole.permissions,
-                                      [key]: checked,
-                                    },
+                                checked={editingRole.permissions[key] || false}
+                                onCheckedChange={() =>
+                                  setEditingRole({
+                                    ...editingRole,
+                                    permissions: togglePermission(editingRole.permissions, key),
                                   })
                                 }
                               />
@@ -383,14 +272,11 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
                         <div className="flex justify-between">
                           <Button
                             variant="destructive"
-                            onClick={() => handleDeleteRole(selectedRole.id)}
-                            disabled={!selectedRole.is_custom}
+                            onClick={() => handleDeleteRole(selectedRoleId!)}
                           >
                             Delete Role
                           </Button>
-                          <Button onClick={() => handleUpdateRole(selectedRole)}>
-                            Save Changes
-                          </Button>
+                          <Button onClick={handleUpdateRole}>Save Changes</Button>
                         </div>
                       </div>
                     ) : (
@@ -410,21 +296,25 @@ export default function PermissionsManager({ groupId }: PermissionsManagerProps)
                     <div className="space-y-4">
                       {members.map((member) => (
                         <div
-                          key={member.id}
+                          key={member.userId}
                           className="flex items-center justify-between p-3 border rounded-lg"
                         >
                           <div>
-                            <div className="font-medium">{member.user.full_name}</div>
-                            <div className="text-sm text-muted-foreground">{member.user.email}</div>
+                            <div className="font-medium">{member.user?.name ?? 'Unknown User'}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {member.user?.email ?? ''}
+                            </div>
                           </div>
                           <div className="flex items-center space-x-2">
                             <select
                               className="border rounded-sm p-1"
-                              value={member.role_id}
-                              onChange={(e) => handleUpdateMemberRole(member.id, e.target.value)}
+                              value=""
+                              onChange={(e) =>
+                                handleUpdateMemberRole(member.userId, e.target.value)
+                              }
                             >
-                              {roles.map((role) => (
-                                <option key={role.id} value={role.id}>
+                              {(roles as any[]).map((role) => (
+                                <option key={role._id} value={role._id}>
                                   {role.name}
                                 </option>
                               ))}

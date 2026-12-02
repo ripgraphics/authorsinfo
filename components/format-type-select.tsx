@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,8 @@ import {
   CommandList,
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { supabaseClient } from '@/lib/supabase/client'
+import { useQuery } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 
 interface FormatType {
   id: number
@@ -44,8 +45,13 @@ export function FormatTypeSelect({
   selectedName: selectedNameProp,
 }: FormatTypeSelectProps) {
   const [open, setOpen] = useState(false)
-  const [formatTypes, setFormatTypes] = useState<FormatType[]>([])
-  const [loading, setLoading] = useState(true)
+  const convFormatTypes = useQuery(api.queries.admin.listFormatTypes) ?? []
+  const formatTypes: FormatType[] = (convFormatTypes as any[])?.map((ft, idx) => ({
+    id: idx + 1,
+    name: ft.name,
+    description: ft.description,
+  })) ?? []
+  const loading = !convFormatTypes
 
   // When options are passed in, render them directly and skip the fetch so the
   // component is fully prop-driven and reusable in any context.
@@ -54,32 +60,6 @@ export function FormatTypeSelect({
   const resolvedSelectedName =
     selectedNameProp ?? (resolvedFormatTypes.find((ft) => ft.id === value)?.name ?? null)
 
-  // Fetch format types from the database (only when not driven by props)
-  useEffect(() => {
-    if (isControlled) return
-    async function fetchFormatTypes() {
-      try {
-        setLoading(true)
-        const { data, error } = await supabaseClient.from('format_types').select('*').order('name')
-
-        if (error) {
-          console.error('Error fetching format types:', error)
-          return
-        }
-
-        setFormatTypes(data as FormatType[])
-      } catch (error) {
-        console.error('Error in fetchFormatTypes:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchFormatTypes()
-  }, [isControlled])
-
-  // The selected option's label is derived from the option list, so no
-  // separate fetch is needed when props are supplied.
   const displayValue = resolvedSelectedName ?? placeholder
 
   return (

@@ -88,6 +88,7 @@ export const SUPABASE_PUBLIC_TABLES = [
   "photo_albums",
   "entity_types",
   "images",
+  "image_types",
   "event_analytics",
   "event_approvals",
   "event_books",

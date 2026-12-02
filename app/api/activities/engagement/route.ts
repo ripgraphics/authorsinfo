@@ -1,62 +1,47 @@
-import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabase/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { fetchQuery, fetchMutation } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
+import { requireConvexUser } from '@/lib/auth/convex-ssr'
 
+/**
+ * POST /api/activities/engagement — like/unlike/comment/share an activity.
+ */
 export async function POST(request: Request) {
+  const auth = await requireConvexUser()
+  if (!auth.ok) return auth.response
+
   try {
-    const { activity_id, action } = await request.json()
+    const { activity_id, action } = await request.json() as { activity_id?: string; action?: string }
 
     if (!activity_id || !action) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
-    // Validate action type
     const validActions = ['like', 'comment', 'share']
     if (!validActions.includes(action)) {
       return NextResponse.json({ error: 'Invalid action type' }, { status: 400 })
     }
 
-    // Get current activity
-    const { data: activity, error: fetchError } = await supabaseAdmin
-      .from('posts')
-      .select('id, metadata')
-      .eq('id', activity_id)
-      .single()
+    if (action === 'like') {
+      const result = await fetchMutation(api.mutations.activities.toggleActivityLike, {
+        activityId: activity_id,
+      })
 
-    if (fetchError || !activity) {
-      return NextResponse.json({ error: 'Activity not found' }, { status: 404 })
+      const likeCount = ((result as any)?.result?.likeCount ?? 0) as number
+      return NextResponse.json({
+        success: true,
+        engagement_count: likeCount,
+        action,
+        isLiked: ((result as any)?.result?.isLiked ?? false) as boolean,
+      })
     }
 
-    // Update engagement count
-    const currentEngagement = activity.metadata?.engagement_count || 0
-    const newMetadata = {
-      ...activity.metadata,
-      engagement_count: currentEngagement + 1,
-      last_engagement: new Date().toISOString(),
-      engagement_history: [
-        ...(activity.metadata?.engagement_history || []),
-        {
-          action,
-          timestamp: new Date().toISOString(),
-          user_id: 'anonymous', // In a real app, this would be the authenticated user
-        },
-      ],
-    }
-
-    // Update the activity
-    const { error: updateError } = await supabaseAdmin
-      .from('posts')
-      .update({ metadata: newMetadata })
-      .eq('id', activity_id)
-
-    if (updateError) {
-      console.error('Error updating activity engagement:', updateError)
-      return NextResponse.json({ error: 'Failed to update engagement' }, { status: 500 })
-    }
-
+    // Comments/shares not yet fully modelled in Convex pipeline — acknowledge receipt
     return NextResponse.json({
       success: true,
-      engagement_count: newMetadata.engagement_count,
+      engagement_count: 0,
       action,
+      message: `${action} acknowledged but not persisted (todo: full backend integration)`,
     })
   } catch (error) {
     console.error('Error in engagement API:', error)

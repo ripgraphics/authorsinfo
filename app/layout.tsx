@@ -11,7 +11,6 @@ import { RealTimeNotifications } from '@/components/real-time-notifications'
 import { UserProvider } from '@/contexts/UserContext'
 import { EngagementProvider } from '@/contexts/engagement-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { ConvexAuthProvider } from '@/contexts/ConvexAuthProvider'
 import { ConvexAuthNextjsServerProvider } from '@/lib/auth/convex-ssr'
 
 const inter = Inter({ subsets: ['latin'] })
@@ -41,21 +40,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           enableSystem
           disableTransitionOnChange
         >
-          <ConvexAuthProvider>
-            <ConvexAuthNextjsServerProvider>
-              <UserProvider>
-                <EngagementProvider>
-                  <TooltipProvider>
-                    <div className="root-layout__content-wrapper w-full">
-                      <ClientLayout>{children}</ClientLayout>
-                      <RealTimeNotifications />
-                    </div>
-                    <Toaster />
-                  </TooltipProvider>
-                </EngagementProvider>
-              </UserProvider>
-            </ConvexAuthNextjsServerProvider>
-          </ConvexAuthProvider>
+          <ConvexAuthNextjsServerProvider>
+            <UserProvider>
+              <EngagementProvider>
+                <TooltipProvider>
+                  <div className="root-layout__content-wrapper w-full">
+                    <ClientLayout>{children}</ClientLayout>
+                    <RealTimeNotifications />
+                  </div>
+                  <Toaster />
+                </TooltipProvider>
+              </EngagementProvider>
+            </UserProvider>
+          </ConvexAuthNextjsServerProvider>
         </ThemeProvider>
       </body>
     </html>

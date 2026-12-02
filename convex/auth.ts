@@ -56,6 +56,21 @@ const resultValidator = v.union(
   v.object({ status: v.literal("error"), userError: v.any() })
 );
 
+const usernameResultValidator = v.union(
+  v.object({ status: v.literal("complete"), tokens: tokensValidator }),
+  v.object({
+    status: v.literal("error"),
+    userError: v.union(
+      v.object({ error: v.literal("INVALID_CREDENTIALS") }),
+      v.object({ error: v.literal("USER_NOT_FOUND") }),
+      v.object({ error: v.literal("RATE_LIMITED"), retryAfterMs: v.number() }),
+      v.object({ error: v.literal("PASSWORD_TOO_SHORT"), minimumLength: v.number() }),
+      v.object({ error: v.literal("PASSWORD_TOO_LONG"), maximumLength: v.number() }),
+      v.object({ error: v.literal("PASSWORD_HAS_SURROUNDING_WHITESPACE") }),
+    ),
+  }),
+);
+
 /**
  * Sign in with email + password. The email address is the "username" stored in
  * the authUsername component; the hash lives in the authPassword component.
@@ -73,7 +88,7 @@ export const signIn = mutation({
       username: email,
     });
     if (userId === null) {
-      return userError("USER_NOT_FOUND");
+      return { status: "error" as const, userError: { error: "USER_NOT_FOUND" as const } };
     }
 
     const verify = await ctx.runMutation(
@@ -82,6 +97,45 @@ export const signIn = mutation({
     );
     if (!verify.success) {
       return { status: "error" as const, userError: verify.userError };
+    }
+
+    const tokens = await ctx.runMutation(
+      c.auth.public._internal_dangerous_signIn,
+      {
+        accessTokenTtlSeconds: ACCESS_TOKEN_TTL_SECONDS,
+        claims: { method: "emailPassword", profile: {} },
+        componentPath: "authPassword",
+        refreshInactivityTimeoutSeconds: REFRESH_INACTIVITY_TIMEOUT_SECONDS,
+        sessionMaxLifetimeSeconds: SESSION_MAX_LIFETIME_SECONDS,
+        userId,
+      }
+    );
+    return { status: "complete" as const, tokens };
+  },
+});
+
+export const signInWithUsernamePassword = mutation({
+  args: { username: v.string(), password: v.string() },
+  returns: usernameResultValidator,
+  handler: async (ctx, args) => {
+    const email = args.username.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) {
+      return { status: "error" as const, userError: { error: "INVALID_CREDENTIALS" as const } };
+    }
+
+    const userId = await ctx.runQuery(c.authUsername.public.getUserIdByUsername, {
+      username: email,
+    });
+    if (userId === null) {
+      return { status: "error" as const, userError: { error: "USER_NOT_FOUND" as const } };
+    }
+
+    const verify = await ctx.runMutation(
+      c.authPassword.public.verifyPassword,
+      { userId, password: args.password }
+    );
+    if (!verify.success) {
+      return { status: "error" as const, userError: { error: "INVALID_CREDENTIALS" as const } };
     }
 
     const tokens = await ctx.runMutation(

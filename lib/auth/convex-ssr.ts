@@ -53,8 +53,8 @@ export async function requireConvexUser(): Promise<{
   context: AuthenticatedConvexRoute
 } | { ok: false; response: Response }> {
   const authSetup = await getAuthSetup()
-  const authenticated = await authSetup.isAuthenticatedNextjs()
-  if (!authenticated) {
+  const accessToken = await authSetup.convexAuthNextjsAccessToken()
+  if (!accessToken) {
     return {
       ok: false,
       response: new Response(
@@ -64,9 +64,13 @@ export async function requireConvexUser(): Promise<{
     }
   }
 
-  // Fetch full user identity from Convex for use by the handler body.
-  const { fetchQuery } = await import('convex/nextjs')
-  const user = await fetchQuery(api.auth.getCurrentUser, {})
+  // Verify the access token against the Convex backend and fetch the user
+  // identity with that token. This avoids raw cookie parsing while preserving
+  // the SSR auth package's httpOnly-cookie session model.
+  const { ConvexHttpClient } = await import('convex/browser')
+  const client = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!)
+  client.setAuth(accessToken)
+  const user = await client.query(api.auth.getCurrentUser, {})
   if (!user) {
     return {
       ok: false,

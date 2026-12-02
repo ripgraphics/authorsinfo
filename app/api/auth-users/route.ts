@@ -2,6 +2,8 @@ import { createRouteHandlerClientAsync } from '@/lib/supabase/client-helper'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { requireUser } from '@/lib/auth/require-auth'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 
 // Cache duration for user data (5 minutes)
 const CACHE_DURATION = 300
@@ -108,63 +110,14 @@ export async function GET(request: Request) {
       return response
     }
 
-    // Get all users from the public.users table using admin client
-    console.log('🔍 Fetching users from public.users table...')
-    const { data: users, error: usersError } = await adminSupabase
-      .from('users')
-      .select(
-        `
-        id,
-        email,
-        name,
-        created_at,
-        updated_at,
-        role_id
-      `
-      )
-      .order('created_at', { ascending: false })
-
-    console.log('📊 Users query result:', {
-      usersCount: users?.length || 0,
-      error: usersError?.message || null,
-    })
-
-    if (usersError) {
-      console.error('Error fetching users:', usersError)
-      return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 })
-    }
-
-    // Get all profiles using admin client
-    const { data: profiles, error: profilesError } = await adminSupabase.from('profiles').select(`
-        id,
-        user_id,
-        bio,
-        role
-      `)
-
-    if (profilesError) {
-      console.error('Error fetching profiles:', profilesError)
-      return NextResponse.json({ error: 'Failed to fetch profiles' }, { status: 500 })
-    }
-
-    // Create a map of user_id to profile
-    const profileMap = new Map()
-    profiles?.forEach((profile: any) => {
-      profileMap.set(profile.user_id, profile)
-    })
-
-    // Transform the data to match the expected format
-    const transformedUsers =
-      (users as any[])?.map((user: any) => {
-        const profile = profileMap.get(user.id)
-        return {
-          id: user.id,
-          email: user.email || 'No email',
-          name: user.name || 'Unknown User',
-          created_at: user.created_at,
-          role: (profile as any)?.role || 'user',
-        }
-      }) || []
+    const users = await fetchQuery(api.queries.users.listUsers, {})
+    const transformedUsers = users.map((user) => ({
+      id: user.supabaseId ?? user._id,
+      email: user.email || 'No email',
+      name: user.name || 'Unknown User',
+      created_at: user.createdAt ? new Date(user.createdAt).toISOString() : null,
+      role: 'user',
+    }))
 
     const response = NextResponse.json(transformedUsers)
     response.headers.set('Cache-Control', `public, max-age=${CACHE_DURATION}`)

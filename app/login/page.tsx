@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useMutation } from 'convex/react'
-import { useAuthActions } from '@convex-dev/auth/react'
+import { useSignInWithUsernamePassword } from '@convex-dev/auth/methods/username-password/react'
 import { api } from '@/convex/_generated/api'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -40,8 +39,7 @@ export default function LoginPage() {
   const router = useRouter()
   const { toast } = useToast()
   const { user, loading: authLoading } = useAuth()
-  const signInMutation = useMutation(api.auth.signIn)
-  const { setSession } = useAuthActions()
+  const { signIn } = useSignInWithUsernamePassword(api.auth)
 
   // Get redirect URL from query parameters
   const searchParams = new URLSearchParams(
@@ -132,13 +130,11 @@ export default function LoginPage() {
     const loginPassword = passwordArg ?? password
 
     try {
-      const result = await signInMutation({ email: loginEmail, password: loginPassword })
+      const result = await signIn({ username: loginEmail, password: loginPassword })
 
       if (result.status === 'error') {
         throw new Error(result.userError?.error ?? 'Invalid email or password.')
       }
-
-      await setSession(result.tokens)
 
       toast({ title: 'Success', description: 'You have been signed in successfully' })
 

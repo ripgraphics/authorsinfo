@@ -1,5 +1,11 @@
 /** @jest-environment node */
 
+jest.mock('@convex-dev/auth/ssr/nextjs', () => ({
+  setupConvexAuthNextjs: () => ({
+    convexAuthNextjsProxy: (handler: (request: unknown) => unknown) => handler,
+  }),
+}))
+
 import { config } from '@/proxy'
 
 test('refreshes Supabase sessions on application and API requests', () => {

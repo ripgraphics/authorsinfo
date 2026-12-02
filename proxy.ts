@@ -1,5 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { setupConvexAuthNextjs } from '@convex-dev/auth/ssr/nextjs'
+import { api } from '@/convex/_generated/api'
 
 function isApiAdminPath(pathname: string): boolean {
   return (
@@ -10,7 +12,13 @@ function isApiAdminPath(pathname: string): boolean {
   )
 }
 
-export async function proxy(request: NextRequest) {
+const convexAuth = setupConvexAuthNextjs({
+  convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL!,
+  refreshSession: api.auth.refreshSession,
+  isAuthenticated: api.auth.isAuthenticated,
+})
+
+export const proxy = convexAuth.convexAuthNextjsProxy(async (request: NextRequest) => {
   const response = NextResponse.next({ request })
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -50,7 +58,7 @@ export async function proxy(request: NextRequest) {
   const loginUrl = new URL('/login', request.url)
   loginUrl.searchParams.set('next', request.nextUrl.pathname)
   return NextResponse.redirect(loginUrl)
-}
+})
 
 export const config = {
   matcher: [

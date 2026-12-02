@@ -37,6 +37,12 @@ jest.mock('@convex-dev/auth/react', () => ({
   useAuthToken: () => null,
 }))
 
+jest.mock('@convex-dev/auth/methods/username-password/react', () => ({
+  useSignInWithUsernamePassword: () => ({
+    signIn: mockSignIn,
+  }),
+}))
+
 jest.mock('@/convex/_generated/api', () => ({
   api: {
     auth: {
@@ -141,7 +147,7 @@ describe('LoginPage', () => {
 
     await waitFor(() => {
       expect(mockSignIn).toHaveBeenCalledWith({
-        email: 'sam.smith@authorsinfo.com',
+        username: 'sam.smith@authorsinfo.com',
         password: 'authorsinfo@2026',
       })
       expect(mockReplace).toHaveBeenCalledWith('/')

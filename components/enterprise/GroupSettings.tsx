@@ -1,6 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery } from 'convex/react'
+import { useMutation } from 'convex/react'
+import { api } from '@/convex/_generated/api'
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -14,98 +18,117 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { supabaseClient } from '@/lib/supabase/client'
 
 interface GroupSettingsProps {
   groupId: string
 }
 
-interface GroupSettings {
-  name: string
-  description: string
-  description_html: string
-  guidelines: string
-  visibility: 'public' | 'private' | 'secret'
-  max_members: number | null
-  tags: string[]
-  category: string
-  settings: {
-    allow_member_invites: boolean
-    require_approval: boolean
-    content_moderation: {
-      enabled: boolean
-      auto_moderate: boolean
-      toxicity_threshold: number
-      banned_keywords: string[]
-    }
-    notifications: {
-      new_members: boolean
-      new_content: boolean
-      reports: boolean
-      analytics: boolean
-    }
-    branding: {
-      primary_color: string
-      logo_url: string
-      banner_url: string
-    }
-    integrations: {
-      slack_webhook?: string
-      discord_webhook?: string
-      email_notifications: boolean
-    }
-  }
-}
-
 export function GroupSettings({ groupId }: GroupSettingsProps) {
-  const [settings, setSettings] = useState<GroupSettings | null>(null)
-  const [loading, setLoading] = useState(true)
+  const group = useQuery(api.queries.groups.getGroup, { id: groupId }) ?? null
+  const updateGroup = useMutation(api.mutations.groups.updateGroup)
+  const updateGroupSettings = useMutation(api.mutations.groups.updateGroupSettings)
+
   const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState('general')
 
-  useEffect(() => {
-    fetchSettings()
-  }, [groupId])
+  // Local form state initialized from Convex data
+  const [name, setName] = useState(group?.name ?? '')
+  const [description, setDescription] = useState((group as any)?.description ?? '')
+  const [guidelines, setGuidelines] = useState((group as any)?.guidelines ?? '')
+  const [visibility, setVisibility] = useState<'public' | 'private' | 'secret'>(
+    (group as any)?.isPrivate ? 'private' : 'public'
+  )
+  const [maxMembers, setMaxMembers] = useState<number | null>((group as any)?.max_members ?? null)
+  const [category, setCategory] = useState((group as any)?.category ?? '')
+  const [allowMemberInvites, setAllowMemberInvites] = useState(true)
+  const [requireApproval, setRequireApproval] = useState(false)
 
-  const fetchSettings = async () => {
-    try {
-      setLoading(true)
-      const { data, error } = await supabaseClient
-        .from('groups')
-        .select('*')
-        .eq('id', groupId)
-        .single()
+  const [contentModerationEnabled, setContentModerationEnabled] = useState(false)
+  const [autoModerate, setAutoModerate] = useState(false)
+  const [toxicityThreshold, setToxicityThreshold] = useState(0.5)
+  const [bannedKeywords, setBannedKeywords] = useState<string[]>([])
 
-      if (error) throw error
+  const [newMembersNotif, setNewMembersNotif] = useState(true)
+  const [newContentNotif, setNewContentNotif] = useState(true)
+  const [reportsNotif, setReportsNotif] = useState(true)
+  const [analyticsNotif, setAnalyticsNotif] = useState(true)
 
-      setSettings(data)
-    } catch (error) {
-      console.error('Error fetching group settings:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [primaryColor, setPrimaryColor] = useState('#3b82f6')
+  const [logoUrl, setLogoUrl] = useState((group as any)?.settings?.branding?.logo_url ?? '')
+  const [bannerUrl, setBannerUrl] = useState((group as any)?.settings?.branding?.banner_url ?? '')
+
+  const [slackWebhook, setSlackWebhook] = useState((group as any)?.settings?.integrations?.slack_webhook ?? '')
+  const [discordWebhook, setDiscordWebhook] = useState((group as any)?.settings?.integrations?.discord_webhook ?? '')
+  const [emailNotifications, setEmailNotifications] = useState(true)
 
   const handleSave = async () => {
-    if (!settings) return
-
     try {
       setSaving(true)
-      const { error } = await (supabaseClient.from('groups') as any)
-        .update({
-          name: settings.name,
-          description: settings.description,
-          description_html: settings.description_html,
-          guidelines: settings.guidelines,
-          visibility: settings.visibility,
-          max_members: settings.max_members,
-          tags: settings.tags,
-          category: settings.category,
-          settings: settings.settings,
-        })
-        .eq('id', groupId)
-
-      if (error) throw error
+      await Promise.all([
+        updateGroup({
+          groupId,
+          name,
+          description,
+          category,
+          isPrivate: visibility === 'private',
+          isDiscoverable: visibility !== 'secret',
+          settings: {
+            allow_member_invites: allowMemberInvites,
+            require_approval: requireApproval,
+            content_moderation: {
+              enabled: contentModerationEnabled,
+              auto_moderate: autoModerate,
+              toxicity_threshold: toxicityThreshold,
+              banned_keywords: bannedKeywords,
+            },
+            notifications: {
+              new_members: newMembersNotif,
+              new_content: newContentNotif,
+              reports: reportsNotif,
+              analytics: analyticsNotif,
+            },
+            branding: {
+              primary_color: primaryColor,
+              logo_url: logoUrl,
+              banner_url: bannerUrl,
+            },
+            integrations: {
+              slack_webhook: slackWebhook || undefined,
+              discord_webhook: discordWebhook || undefined,
+              email_notifications: emailNotifications,
+            },
+          },
+        }),
+        updateGroupSettings({
+          groupId,
+          settings: {
+            allow_member_invites: allowMemberInvites,
+            require_approval: requireApproval,
+            content_moderation: {
+              enabled: contentModerationEnabled,
+              auto_moderate: autoModerate,
+              toxicity_threshold: toxicityThreshold,
+              banned_keywords: bannedKeywords,
+            },
+            notifications: {
+              new_members: newMembersNotif,
+              new_content: newContentNotif,
+              reports: reportsNotif,
+              analytics: analyticsNotif,
+            },
+            branding: {
+              primary_color: primaryColor,
+              logo_url: logoUrl,
+              banner_url: bannerUrl,
+            },
+            integrations: {
+              slack_webhook: slackWebhook || undefined,
+              discord_webhook: discordWebhook || undefined,
+              email_notifications: emailNotifications,
+            },
+          },
+        }),
+      ])
     } catch (error) {
       console.error('Error saving group settings:', error)
     } finally {
@@ -113,8 +136,8 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
     }
   }
 
-  if (loading || !settings) {
-    return <div>Loading...</div>
+  if (!group) {
+    return <div className="p-4 text-muted-foreground">Loading group settings...</div>
   }
 
   return (
@@ -143,35 +166,19 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
             <CardContent className="space-y-4">
               <div>
                 <label className="text-sm font-medium">Group Name</label>
-                <Input
-                  value={settings.name}
-                  onChange={(e) => setSettings({ ...settings, name: e.target.value })}
-                />
+                <Input value={name} onChange={(e) => setName(e.target.value)} />
               </div>
               <div>
                 <label className="text-sm font-medium">Description</label>
-                <Textarea
-                  value={settings.description}
-                  onChange={(e) => setSettings({ ...settings, description: e.target.value })}
-                  rows={4}
-                />
+                <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} />
               </div>
               <div>
                 <label className="text-sm font-medium">Guidelines</label>
-                <Textarea
-                  value={settings.guidelines}
-                  onChange={(e) => setSettings({ ...settings, guidelines: e.target.value })}
-                  rows={4}
-                />
+                <Textarea value={guidelines} onChange={(e) => setGuidelines(e.target.value)} rows={4} />
               </div>
               <div>
                 <label className="text-sm font-medium">Visibility</label>
-                <Select
-                  value={settings.visibility}
-                  onValueChange={(value: 'public' | 'private' | 'secret') =>
-                    setSettings({ ...settings, visibility: value })
-                  }
-                >
+                <Select value={visibility} onValueChange={(v) => setVisibility(v as 'public' | 'private' | 'secret')}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -183,47 +190,12 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
                 </Select>
               </div>
               <div>
-                <label className="text-sm font-medium">Member Limit</label>
-                <Input
-                  type="number"
-                  value={settings.max_members || ''}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      max_members: e.target.value ? parseInt(e.target.value) : null,
-                    })
-                  }
-                />
-              </div>
-              <div>
                 <label className="text-sm font-medium">Allow Member Invites</label>
-                <Switch
-                  checked={settings.settings.allow_member_invites}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        allow_member_invites: checked,
-                      },
-                    })
-                  }
-                />
+                <Switch checked={allowMemberInvites} onCheckedChange={setAllowMemberInvites} />
               </div>
               <div>
                 <label className="text-sm font-medium">Require Approval</label>
-                <Switch
-                  checked={settings.settings.require_approval}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        require_approval: checked,
-                      },
-                    })
-                  }
-                />
+                <Switch checked={requireApproval} onCheckedChange={setRequireApproval} />
               </div>
             </CardContent>
           </Card>
@@ -237,39 +209,11 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
             <CardContent className="space-y-4">
               <div>
                 <label className="text-sm font-medium">Enable Content Moderation</label>
-                <Switch
-                  checked={settings.settings.content_moderation.enabled}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        content_moderation: {
-                          ...settings.settings.content_moderation,
-                          enabled: checked,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Switch checked={contentModerationEnabled} onCheckedChange={setContentModerationEnabled} />
               </div>
               <div>
                 <label className="text-sm font-medium">Auto-Moderate Content</label>
-                <Switch
-                  checked={settings.settings.content_moderation.auto_moderate}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        content_moderation: {
-                          ...settings.settings.content_moderation,
-                          auto_moderate: checked,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Switch checked={autoModerate} onCheckedChange={setAutoModerate} />
               </div>
               <div>
                 <label className="text-sm font-medium">Toxicity Threshold (%)</label>
@@ -277,37 +221,15 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
                   type="number"
                   min="0"
                   max="100"
-                  value={settings.settings.content_moderation.toxicity_threshold * 100}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        content_moderation: {
-                          ...settings.settings.content_moderation,
-                          toxicity_threshold: parseInt(e.target.value) / 100,
-                        },
-                      },
-                    })
-                  }
+                  value={Math.round(toxicityThreshold * 100)}
+                  onChange={(e) => setToxicityThreshold(parseInt(e.target.value) / 100)}
                 />
               </div>
               <div>
                 <label className="text-sm font-medium">Banned Keywords</label>
                 <Textarea
-                  value={settings.settings.content_moderation.banned_keywords.join('\n')}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        content_moderation: {
-                          ...settings.settings.content_moderation,
-                          banned_keywords: e.target.value.split('\n').filter(Boolean),
-                        },
-                      },
-                    })
-                  }
+                  value={bannedKeywords.join('\n')}
+                  onChange={(e) => setBannedKeywords(e.target.value.split('\n').filter(Boolean))}
                   placeholder="One keyword per line"
                   rows={4}
                 />
@@ -324,75 +246,19 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
             <CardContent className="space-y-4">
               <div>
                 <label className="text-sm font-medium">New Members</label>
-                <Switch
-                  checked={settings.settings.notifications.new_members}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        notifications: {
-                          ...settings.settings.notifications,
-                          new_members: checked,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Switch checked={newMembersNotif} onCheckedChange={setNewMembersNotif} />
               </div>
               <div>
                 <label className="text-sm font-medium">New Content</label>
-                <Switch
-                  checked={settings.settings.notifications.new_content}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        notifications: {
-                          ...settings.settings.notifications,
-                          new_content: checked,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Switch checked={newContentNotif} onCheckedChange={setNewContentNotif} />
               </div>
               <div>
                 <label className="text-sm font-medium">Reports</label>
-                <Switch
-                  checked={settings.settings.notifications.reports}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        notifications: {
-                          ...settings.settings.notifications,
-                          reports: checked,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Switch checked={reportsNotif} onCheckedChange={setReportsNotif} />
               </div>
               <div>
                 <label className="text-sm font-medium">Analytics</label>
-                <Switch
-                  checked={settings.settings.notifications.analytics}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        notifications: {
-                          ...settings.settings.notifications,
-                          analytics: checked,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Switch checked={analyticsNotif} onCheckedChange={setAnalyticsNotif} />
               </div>
             </CardContent>
           </Card>
@@ -406,58 +272,15 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
             <CardContent className="space-y-4">
               <div>
                 <label className="text-sm font-medium">Primary Color</label>
-                <Input
-                  type="color"
-                  value={settings.settings.branding.primary_color}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        branding: {
-                          ...settings.settings.branding,
-                          primary_color: e.target.value,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} />
               </div>
               <div>
                 <label className="text-sm font-medium">Logo URL</label>
-                <Input
-                  value={settings.settings.branding.logo_url}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        branding: {
-                          ...settings.settings.branding,
-                          logo_url: e.target.value,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Input value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} />
               </div>
               <div>
                 <label className="text-sm font-medium">Banner URL</label>
-                <Input
-                  value={settings.settings.branding.banner_url}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        branding: {
-                          ...settings.settings.branding,
-                          banner_url: e.target.value,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Input value={bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} />
               </div>
             </CardContent>
           </Card>
@@ -473,57 +296,21 @@ export function GroupSettings({ groupId }: GroupSettingsProps) {
                 <label className="text-sm font-medium">Slack Webhook URL</label>
                 <Input
                   type="password"
-                  value={settings.settings.integrations.slack_webhook || ''}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        integrations: {
-                          ...settings.settings.integrations,
-                          slack_webhook: e.target.value,
-                        },
-                      },
-                    })
-                  }
+                  value={slackWebhook}
+                  onChange={(e) => setSlackWebhook(e.target.value)}
                 />
               </div>
               <div>
                 <label className="text-sm font-medium">Discord Webhook URL</label>
                 <Input
                   type="password"
-                  value={settings.settings.integrations.discord_webhook || ''}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        integrations: {
-                          ...settings.settings.integrations,
-                          discord_webhook: e.target.value,
-                        },
-                      },
-                    })
-                  }
+                  value={discordWebhook}
+                  onChange={(e) => setDiscordWebhook(e.target.value)}
                 />
               </div>
               <div>
                 <label className="text-sm font-medium">Email Notifications</label>
-                <Switch
-                  checked={settings.settings.integrations.email_notifications}
-                  onCheckedChange={(checked) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        integrations: {
-                          ...settings.settings.integrations,
-                          email_notifications: checked,
-                        },
-                      },
-                    })
-                  }
-                />
+                <Switch checked={emailNotifications} onCheckedChange={setEmailNotifications} />
               </div>
             </CardContent>
           </Card>

@@ -1,6 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery } from 'convex/react'
+import { useMutation } from 'convex/react'
+import { api } from '@/convex/_generated/api'
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,21 +19,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { supabaseClient } from '@/lib/supabase/client'
 import { format } from 'date-fns'
 
 interface PermissionsManagerProps {
   groupId: string
-}
-
-interface Role {
-  id: string
-  name: string
-  description: string
-  permissions: string[]
-  is_custom: boolean
-  created_at: string
-  updated_at: string
 }
 
 const DEFAULT_PERMISSIONS = [
@@ -47,59 +40,36 @@ const DEFAULT_PERMISSIONS = [
 ]
 
 export function PermissionsManager({ groupId }: PermissionsManagerProps) {
-  const [roles, setRoles] = useState<Role[]>([])
-  const [loading, setLoading] = useState(true)
-  const [editingRole, setEditingRole] = useState<Role | null>(null)
+  const roles = useQuery(api.queries.groups.listGroupRoles, { groupId }) ?? []
+  const createRole = useMutation(api.mutations.groups.createGroupRole)
+  const updateRole = useMutation(api.mutations.groups.updateGroupRole)
+  const deleteRole = useMutation(api.mutations.groups.deleteGroupRole)
+
+  const [editingRole, setEditingRole] = useState<any>(null)
   const [newRole, setNewRole] = useState({
     name: '',
     description: '',
     permissions: [] as string[],
   })
   const [showNewRoleDialog, setShowNewRoleDialog] = useState(false)
-
-  useEffect(() => {
-    fetchRoles()
-  }, [groupId])
-
-  const fetchRoles = async () => {
-    try {
-      setLoading(true)
-      const { data, error } = await supabaseClient
-        .from('group_roles')
-        .select('*')
-        .eq('group_id', groupId)
-        .order('created_at', { ascending: true })
-
-      if (error) throw error
-
-      setRoles(data)
-    } catch (error) {
-      console.error('Error fetching roles:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [saving, setSaving] = useState(false)
 
   const handleCreateRole = async () => {
     try {
-      const { data, error } = await (supabaseClient.from('group_roles') as any)
-        .insert({
-          group_id: groupId,
-          name: newRole.name,
-          description: newRole.description,
-          permissions: newRole.permissions,
-          is_custom: true,
-        })
-        .select()
-        .single()
-
-      if (error) throw error
-
-      setRoles([...roles, data])
+      setSaving(true)
+      await createRole({
+        groupId,
+        name: newRole.name,
+        description: newRole.description || undefined,
+        permissions: newRole.permissions.length > 0 ? newRole.permissions : undefined,
+        isDefault: false,
+      })
       setShowNewRoleDialog(false)
       setNewRole({ name: '', description: '', permissions: [] })
     } catch (error) {
       console.error('Error creating role:', error)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -107,31 +77,25 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
     if (!editingRole) return
 
     try {
-      const { error } = await (supabaseClient.from('group_roles') as any)
-        .update({
-          name: editingRole.name,
-          description: editingRole.description,
-          permissions: editingRole.permissions,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', editingRole.id)
-
-      if (error) throw error
-
-      setRoles(roles.map((role) => (role.id === editingRole.id ? editingRole : role)))
+      setSaving(true)
+      await updateRole({
+        groupId,
+        roleId: editingRole._id || editingRole.id,
+        name: editingRole.name,
+        description: editingRole.description || undefined,
+        permissions: editingRole.permissions?.length > 0 ? editingRole.permissions : undefined,
+      })
       setEditingRole(null)
     } catch (error) {
       console.error('Error updating role:', error)
+    } finally {
+      setSaving(false)
     }
   }
 
   const handleDeleteRole = async (roleId: string) => {
     try {
-      const { error } = await supabaseClient.from('group_roles').delete().eq('id', roleId)
-
-      if (error) throw error
-
-      setRoles(roles.filter((role) => role.id !== roleId))
+      await deleteRole({ groupId, roleId })
     } catch (error) {
       console.error('Error deleting role:', error)
     }
@@ -141,7 +105,7 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
     {
       header: 'Role Name',
       accessorKey: 'name',
-      cell: ({ row }: { row: any }) => (
+      cell: ({ row }: { row: { original: any } }) => (
         <div>
           <div className="font-semibold">{row.original.name}</div>
           <div className="text-sm text-muted-foreground">{row.original.description}</div>
@@ -150,9 +114,9 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
     },
     {
       header: 'Permissions',
-      cell: ({ row }: { row: any }) => (
+      cell: ({ row }: { row: { original: any } }) => (
         <div className="flex flex-wrap gap-1">
-          {row.original.permissions.map((permission: string) => (
+          {(row.original.permissions ?? []).map((permission: string) => (
             <Badge key={permission} variant="secondary">
               {permission}
             </Badge>
@@ -162,7 +126,7 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
     },
     {
       header: 'Type',
-      cell: ({ row }: { row: any }) => (
+      cell: ({ row }: { row: { original: any } }) => (
         <Badge variant={row.original.is_custom ? 'outline' : 'default'}>
           {row.original.is_custom ? 'Custom' : 'Default'}
         </Badge>
@@ -171,12 +135,12 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
     {
       header: 'Last Updated',
       accessorKey: 'updated_at',
-      cell: ({ row }: { row: any }) =>
+      cell: ({ row }: { row: { original: any } }) =>
         format(new Date(row.original.updated_at), 'MMM d, yyyy HH:mm'),
     },
     {
       header: 'Actions',
-      cell: ({ row }: { row: any }) => (
+      cell: ({ row }: { row: { original: any } }) => (
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => setEditingRole(row.original)}>
             Edit
@@ -185,7 +149,7 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
             <Button
               variant="destructive"
               size="sm"
-              onClick={() => handleDeleteRole(row.original.id)}
+              onClick={() => handleDeleteRole(row.original._id || row.original.id)}
             >
               Delete
             </Button>
@@ -199,7 +163,9 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold">Role Management</h2>
-        <Button onClick={() => setShowNewRoleDialog(true)}>Create New Role</Button>
+        <Button onClick={() => setShowNewRoleDialog(true)} disabled={saving}>
+          Create New Role
+        </Button>
         <ReusableModal
           open={showNewRoleDialog}
           onOpenChange={setShowNewRoleDialog}
@@ -209,7 +175,9 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
               <Button variant="outline" onClick={() => setShowNewRoleDialog(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleCreateRole}>Create Role</Button>
+              <Button onClick={handleCreateRole} disabled={saving}>
+                {saving ? 'Creating...' : 'Create Role'}
+              </Button>
             </div>
           }
         >
@@ -270,13 +238,7 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length} className="h-24 text-center">
-                      Loading...
-                    </TableCell>
-                  </TableRow>
-                ) : roles.length === 0 ? (
+                {roles.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={columns.length} className="h-24 text-center">
                       No roles found.
@@ -284,12 +246,19 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
                   </TableRow>
                 ) : (
                   roles.map((role, index) => (
-                    <TableRow key={role.id || index}>
+                    <TableRow key={(role as any)._id || (role as any).id || index}>
                       {columns.map((column, colIndex) => (
                         <TableCell key={colIndex}>
                           {column.cell
-                            ? column.cell({ row: { original: role } })
-                            : (role as any)[column.accessorKey || '']}
+                            ? column.cell({
+                                row: {
+                                  original: {
+                                    ...(role as any),
+                                    _id: (role as any)._id ?? (role as any).id,
+                                  },
+                                },
+                              })
+                            : ((role as any)[column.accessorKey ?? ''] ?? '')}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -311,7 +280,9 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
               <Button variant="outline" onClick={() => setEditingRole(null)}>
                 Cancel
               </Button>
-              <Button onClick={handleUpdateRole}>Save Changes</Button>
+              <Button onClick={handleUpdateRole} disabled={saving}>
+                {saving ? 'Saving...' : 'Save Changes'}
+              </Button>
             </div>
           ) : undefined
         }
@@ -323,7 +294,7 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
               <Input
                 value={editingRole.name}
                 onChange={(e) =>
-                  setEditingRole((prev) =>
+                  setEditingRole((prev: any) =>
                     prev ? { ...prev, name: e.target.value } : null
                   )
                 }
@@ -334,7 +305,7 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
               <Input
                 value={editingRole.description}
                 onChange={(e) =>
-                  setEditingRole((prev) =>
+                  setEditingRole((prev: any) =>
                     prev ? { ...prev, description: e.target.value } : null
                   )
                 }
@@ -346,13 +317,13 @@ export function PermissionsManager({ groupId }: PermissionsManagerProps) {
                 {DEFAULT_PERMISSIONS.map((permission) => (
                   <div key={permission} className="flex items-center space-x-2">
                     <Checkbox
-                      checked={editingRole.permissions.includes(permission)}
+                      checked={editingRole.permissions?.includes(permission) ?? false}
                       onCheckedChange={(checked) => {
                         setEditingRole({
                           ...editingRole,
                           permissions: checked
-                            ? [...editingRole.permissions, permission]
-                            : editingRole.permissions.filter((p) => p !== permission),
+                            ? [...(editingRole.permissions ?? []), permission]
+                            : (editingRole.permissions ?? []).filter((p: string) => p !== permission),
                         })
                       }}
                     />

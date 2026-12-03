@@ -4,7 +4,6 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { supabaseClient } from '@/lib/supabase/client';
 import type {
   Notification,
   NotificationPreferences,
@@ -15,9 +14,19 @@ import type {
 } from '@/types/notifications';
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabaseClient.auth.getSession();
-  const token = data.session?.access_token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  // Use cookie-based auth instead of Supabase client
+  try {
+    const res = await fetch('/api/auth/session');
+    if (res.ok) {
+      const data = await res.json();
+      return data?.session?.access_token
+        ? { Authorization: `Bearer ${data.session.access_token}` }
+        : {};
+    }
+  } catch {
+    // fall through to empty headers
+  }
+  return {};
 }
 
 interface NotificationStoreState {

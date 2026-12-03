@@ -1,9 +1,6 @@
-import { supabaseClient as supabaseClientUnsafe } from '@/lib/supabase-client'
-import type { Database } from '@/types/database'
-import { FollowTargetType } from './follows-server'
-import { createBrowserClient } from '@supabase/ssr'
-
-const supabaseClient = supabaseClientUnsafe as any
+import type { FollowTargetType } from './follows-server'
+import { convexQuery, convexMutation } from '@/lib/convex-server'
+import { api } from '@/convex/_generated/api'
 
 export interface FollowTargetTypeData {
   id: string
@@ -31,32 +28,32 @@ interface FollowResponse {
 
 // Get all available target types
 export async function getFollowTargetTypes(): Promise<FollowTargetTypeData[]> {
-  const { data, error } = await supabaseClient.from('follow_target_types').select('id, name, description').order('id')
-
-  if (error) {
+  try {
+    const rows = await convexQuery<FollowTargetTypeData[]>(
+      api.queries.follows.listFollowTargetTypes,
+      {}
+    )
+    return rows || []
+  } catch (error) {
     console.error('Error fetching follow target types:', error)
     return []
   }
-
-  return data || []
 }
 
 // Get a specific target type by name
 export async function getFollowTargetType(
   name: FollowTargetType
 ): Promise<FollowTargetTypeData | null> {
-  const { data, error } = await supabaseClient
-    .from('follow_target_types')
-    .select('id, name, description')
-    .eq('name', name)
-    .single()
-
-  if (error) {
+  try {
+    const row = await convexQuery<FollowTargetTypeData | null>(
+      api.queries.follows.getFollowTargetTypeByName,
+      { name }
+    )
+    return row ?? null
+  } catch (error) {
     console.error(`Error fetching follow target type ${name}:`, error)
     return null
   }
-
-  return data
 }
 
 // Follow an entity
@@ -65,61 +62,16 @@ export async function followEntity(
   targetType: FollowTargetType
 ): Promise<FollowResponse> {
   try {
-    // Get current user
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    )
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
-
-    if (userError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
-
-    console.log('Getting target type for:', targetType)
-    const targetTypeData = await getFollowTargetType(targetType)
-    console.log('Target type data:', targetTypeData)
-    if (!targetTypeData) {
-      return { success: false, error: `Invalid target type: ${targetType}` }
-    }
-
-    console.log('Inserting follow record:', {
-      follower_id: user.id,
-      following_id: followingId,
-      target_type_id: targetTypeData.id,
+    await convexMutation(api.mutations.follows.followEntity, {
+      followingId: String(followingId),
+      targetType,
     })
-    const { data: _data, error } = await supabaseClient
-      .from('follows')
-      .insert({
-        follower_id: user.id,
-        following_id: String(followingId),
-        target_type_id: targetTypeData.id,
-      })
-      .select()
-      .single()
-
-    if (error) {
-      console.error('Error following entity:', error)
-      console.error('Error details:', {
-        code: error.code,
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-      })
-      return { success: false, error: error.message || 'Database error occurred' }
-    }
-
     return { success: true }
   } catch (error: any) {
     console.error('Error following entity:', error)
-    console.error('Error type:', typeof error)
-    console.error('Error stringified:', JSON.stringify(error, null, 2))
     return {
       success: false,
-      error: error?.message || error?.toString() || 'An unexpected error occurred',
+      error: error?.message || 'An unexpected error occurred',
     }
   }
 }
@@ -130,94 +82,25 @@ export async function unfollowEntity(
   targetType: FollowTargetType
 ): Promise<FollowResponse> {
   try {
-    // Get current user
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    )
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
-
-    if (userError || !user) {
-      return { success: false, error: 'Authentication required' }
-    }
-
-    console.log('Getting target type for unfollow:', targetType)
-    const targetTypeData = await getFollowTargetType(targetType)
-    console.log('Target type data for unfollow:', targetTypeData)
-    if (!targetTypeData) {
-      return { success: false, error: `Invalid target type: ${targetType}` }
-    }
-
-    console.log('Deleting follow record:', {
-      follower_id: user.id,
-      following_id: followingId,
-      target_type_id: targetTypeData.id,
+    await convexMutation(api.mutations.follows.unfollowEntity, {
+      followingId: String(followingId),
+      targetType,
     })
-    const { error } = await supabaseClient
-      .from('follows')
-      .delete()
-      .eq('follower_id', user.id)
-      .eq('following_id', followingId)
-      .eq('target_type_id', targetTypeData.id)
-
-    if (error) {
-      console.error('Error unfollowing entity:', error)
-      return { success: false, error: error.message }
-    }
-
     return { success: true }
   } catch (error: any) {
     console.error('Error unfollowing entity:', error)
-    return { success: false, error: error.message || 'An unexpected error occurred' }
+    return { success: false, error: error?.message || 'An unexpected error occurred' }
   }
 }
 
 // Check if a user is following an entity
-export async function isFollowing(followingId: string | number, targetType: FollowTargetType) {
+export async function isFollowing(followingId: string | number, targetType: FollowTargetType): Promise<boolean> {
   try {
-    // Get current user
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    const result = await convexQuery<{ isFollowing: boolean }>(
+      api.mutations.follows.isFollowing as never,
+      { followingId: String(followingId), targetType }
     )
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
-
-    if (userError || !user) {
-      return false
-    }
-
-    console.log('Getting target type for isFollowing:', targetType)
-    const targetTypeData = await getFollowTargetType(targetType)
-    console.log('Target type data for isFollowing:', targetTypeData)
-    if (!targetTypeData) {
-      return false
-    }
-
-    console.log('Checking follow status:', {
-      follower_id: user.id,
-      following_id: followingId,
-      target_type_id: targetTypeData.id,
-    })
-    const { data, error } = await supabaseClient
-      .from('follows')
-      .select('id')
-      .eq('follower_id', user.id)
-      .eq('following_id', followingId)
-      .eq('target_type_id', targetTypeData.id)
-      .single()
-
-    if (error && error.code !== 'PGRST116') {
-      console.error('Error checking follow status:', error)
-      return false
-    }
-
-    return !!data
+    return result?.isFollowing ?? false
   } catch (error) {
     console.error('Error checking follow status:', error)
     return false
@@ -227,96 +110,49 @@ export async function isFollowing(followingId: string | number, targetType: Foll
 // Get followers count for an entity
 export async function getFollowersCount(
   followingId: string | number,
-  targetType: FollowTargetType
-) {
-  const targetTypeData = await getFollowTargetType(targetType)
-  if (!targetTypeData) {
-    throw new Error(`Invalid target type: ${targetType}`)
-  }
-
-  const { count, error } = await supabaseClient
-    .from('follows')
-    .select('*', { count: 'exact', head: true })
-    .eq('following_id', followingId)
-    .eq('target_type_id', targetTypeData.id)
-
-  if (error) {
+  _targetType: FollowTargetType
+): Promise<number> {
+  try {
+    const { count } = await convexQuery<{ count: number }>(
+      api.queries.follows.countFollows,
+      { followingId: String(followingId) }
+    )
+    return count || 0
+  } catch (error) {
     console.error('Error getting followers count:', error)
-    throw error
+    throw new Error(`Invalid target type: ${_targetType}`)
   }
-
-  return count || 0
 }
 
 // Get followers for an entity with pagination
 export async function getFollowers(
   followingId: string | number,
-  targetType: FollowTargetType,
+  _targetType: FollowTargetType,
   page = 1,
   limit = 10
 ) {
-  const start = (page - 1) * limit
-
-  const { data, error, count } = await supabaseClient
-    .from('follows')
-    .select(
-      `
-      id,
-      follower_id,
-      users!follows_follower_id_fkey (
-        id,
-        name,
-        email
-      )
-    `,
-      { count: 'exact' }
-    )
-    .eq('following_id', followingId)
-    .eq('target_type_id', targetType)
-    .order('created_at', { ascending: false })
-    .range(start, start + limit - 1)
-
-  if (error) {
+  try {
+    const result = await convexQuery<{
+      followers: FollowData[]
+      count: number
+      page: number
+      limit: number
+    }>(api.queries.follows.listFollowersRich, {
+      followingId: String(followingId),
+      page,
+      limit,
+    })
+    return {
+      followers: result.followers || [],
+      count: result.count || 0,
+    }
+  } catch (error) {
     console.error('Error getting followers:', error)
     throw error
   }
-
-  return {
-    followers:
-      data?.map((follow: FollowData) => ({
-        id: follow.users.id,
-        name: follow.users.name,
-        email: follow.users.email,
-      })) || [],
-    count: count || 0,
-  }
 }
 
-// Get all entities a user is following of a specific type
-export async function getUserFollows(targetType: FollowTargetType, page = 1, limit = 10) {
-  const start = (page - 1) * limit
-
-  const { data, error, count } = await supabaseClient
-    .from('follows')
-    .select(
-      `
-      id,
-      following_id,
-      created_at
-    `,
-      { count: 'exact' }
-    )
-    .eq('target_type_id', targetType)
-    .order('created_at', { ascending: false })
-    .range(start, start + limit - 1)
-
-  if (error) {
-    console.error('Error getting user follows:', error)
-    throw error
-  }
-
-  return {
-    follows: data || [],
-    count: count || 0,
-  }
+// Get all entities a user is following of a specific type — not implemented in Convex
+export async function getUserFollows(_targetType: FollowTargetType, _page = 1, _limit = 10) {
+  throw new Error('getUserFollows not yet migrated to Convex.')
 }

@@ -1,17 +1,17 @@
 /**
- * Enterprise Link Preview Cache
- * Multi-layer caching system using Redis and Supabase
+ * Enterprise Link Cache
+ * Multi-layer caching system using Redis and database
  * Phase 1: Enterprise Link Post Component
  */
 
 import { redis } from '@/lib/redis'
-import { supabaseAdmin } from '@/lib/supabase-admin'
 import { randomUUID } from 'crypto'
 import type { LinkPreviewMetadata, LinkPreviewCacheEntry } from '@/types/link-preview'
 
 const CACHE_PREFIX = 'link_preview:'
 const REDIS_TTL = 60 * 60 // 1 hour in seconds
 const DB_CACHE_TTL = 24 * 60 * 60 * 1000 // 24 hours in milliseconds
+const SUPABASE_NOT_MIGRATED = 'Link cache DB layer not yet migrated to Convex.'
 
 /**
  * Get cache key for Redis
@@ -74,105 +74,20 @@ async function setInRedis(
 }
 
 /**
- * Get link preview from database cache
+ * Get link preview from database cache — not implemented in Convex yet.
  */
 async function getFromDatabase(
-  normalizedUrl: string
+  _normalizedUrl: string
 ): Promise<LinkPreviewMetadata | null> {
-  try {
-    const { data, error } = await (supabaseAdmin
-      .from('link_previews')
-      .select('*')
-      .eq('normalized_url', normalizedUrl)
-      .eq('is_valid', true)
-      .single() as any)
-
-    if (error || !data) {
-      return null
-    }
-
-    // Check if expired
-    const linkPreview = data as { expires_at?: string | null; [key: string]: any }
-    if (linkPreview.expires_at && new Date(linkPreview.expires_at) < new Date()) {
-      return null
-    }
-
-    // Convert database row to LinkPreviewMetadata
-    return {
-      id: linkPreview.id,
-      url: linkPreview.url,
-      normalized_url: linkPreview.normalized_url,
-      title: linkPreview.title || undefined,
-      description: linkPreview.description || undefined,
-      image_url: linkPreview.image_url || undefined,
-      thumbnail_url: linkPreview.thumbnail_url || undefined,
-      favicon_url: linkPreview.favicon_url || undefined,
-      site_name: linkPreview.site_name || undefined,
-      domain: linkPreview.domain,
-      link_type: linkPreview.link_type || undefined,
-      author: linkPreview.author || undefined,
-      published_at: linkPreview.published_at || undefined,
-      metadata: (linkPreview.metadata as Record<string, any>) || {},
-      security_score: linkPreview.security_score || undefined,
-      extracted_at: linkPreview.extracted_at || undefined,
-      expires_at: linkPreview.expires_at || undefined,
-      is_valid: linkPreview.is_valid,
-      created_at: linkPreview.created_at || undefined,
-      updated_at: linkPreview.updated_at || undefined,
-    }
-  } catch (error) {
-    console.warn('[link-cache] Database get failed:', error)
-    return null
-  }
+  console.warn('[link-cache] Database lookup not yet migrated to Convex:', SUPABASE_NOT_MIGRATED)
+  return null
 }
 
 /**
- * Store link preview in database cache
+ * Store link preview in database cache — not implemented in Convex yet.
  */
-async function setInDatabase(metadata: LinkPreviewMetadata): Promise<void> {
-  try {
-    // Ensure metadata has an id (required for upsert)
-    const metadataWithId = {
-      ...metadata,
-      id: metadata.id || randomUUID(),
-    }
-
-    const { error } = await (supabaseAdmin.from('link_previews') as any).upsert(
-      {
-        id: metadataWithId.id,
-        url: metadataWithId.url,
-        normalized_url: metadataWithId.normalized_url,
-        title: metadataWithId.title || null,
-        description: metadataWithId.description || null,
-        image_url: metadataWithId.image_url || null,
-        thumbnail_url: metadataWithId.thumbnail_url || null,
-        favicon_url: metadataWithId.favicon_url || null,
-        site_name: metadataWithId.site_name || null,
-        domain: metadataWithId.domain,
-        link_type: metadataWithId.link_type || null,
-        author: metadataWithId.author || null,
-        published_at: metadataWithId.published_at || null,
-        metadata: metadataWithId.metadata || {},
-        security_score: metadataWithId.security_score || null,
-        extracted_at: metadataWithId.extracted_at || null,
-        expires_at: metadataWithId.expires_at || null,
-        is_valid: metadataWithId.is_valid ?? true,
-        updated_at: new Date().toISOString(),
-      },
-      {
-        onConflict: 'normalized_url',
-        ignoreDuplicates: false,
-      }
-    )
-
-    if (error) {
-      console.error('[link-cache] Database upsert failed:', error)
-      throw error
-    }
-  } catch (error) {
-    console.error('[link-cache] Database set failed:', error)
-    throw error
-  }
+async function setInDatabase(_metadata: LinkPreviewMetadata): Promise<void> {
+  console.warn('[link-cache] Database write not yet migrated to Convex:', SUPABASE_NOT_MIGRATED)
 }
 
 /**
@@ -219,9 +134,9 @@ export async function setCachedPreview(
 }
 
 /**
- * Invalidate cache for a URL
+ * Invalidate cache for a URL — only Redis part is supported; DB part pending migration.
  */
-export async function invalidateCache(url: string, normalizedUrl: string): Promise<void> {
+export async function invalidateCache(url: string, _normalizedUrl: string): Promise<void> {
   // Remove from Redis
   if (redis) {
     try {
@@ -231,32 +146,12 @@ export async function invalidateCache(url: string, normalizedUrl: string): Promi
       console.warn('[link-cache] Redis delete failed:', error)
     }
   }
-
-  // Mark as invalid in database
-  try {
-    await (supabaseAdmin
-      .from('link_previews') as any)
-      .update({ is_valid: false, updated_at: new Date().toISOString() })
-      .eq('normalized_url', normalizedUrl)
-  } catch (error) {
-    console.warn('[link-cache] Database invalidate failed:', error)
-  }
+  // DB invalidation skipped until Convex equivalent is available
 }
 
 /**
- * Clear expired cache entries from database
+ * Clear expired cache entries from database — not implemented in Convex yet.
  */
 export async function clearExpiredCache(): Promise<void> {
-  try {
-    const { error } = await supabaseAdmin
-      .from('link_previews')
-      .delete()
-      .lt('expires_at', new Date().toISOString())
-
-    if (error) {
-      console.warn('[link-cache] Clear expired failed:', error)
-    }
-  } catch (error) {
-    console.warn('[link-cache] Clear expired failed:', error)
-  }
+  console.warn('[link-cache] Database expiry cleanup not yet migrated to Convex.')
 }

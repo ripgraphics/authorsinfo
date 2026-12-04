@@ -168,6 +168,19 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 ## QUICK COMMAND REFERENCE
 
 ```bash
+# Start Convex local backend (required — runs on port 3210)
+npx convex dev
+
+# Start Next.js dev server (port 3034)
+npm run dev
+
+# Seed local test data (after conv dev starts)
+node scripts/reset-local-convex.mjs   # clear + reseed (may hit read limits if lots of data)
+npx convex run seed_dev:seed          # add seed data only
+
+# Verify Convex queries work
+node scripts/verify-local-convex.mjs
+
 # Verify build
 npm run build
 
@@ -179,10 +192,13 @@ npm run lint
 
 # Regenerate Convex types (after adding queries/mutations)
 npx convex codegen
-
-# Start dev server
-npm run dev
 ```
+
+**Important:** The app requires TWO services running simultaneously:
+1. `npx convex dev` — local Convex backend on port 3210 (handles all data via Convex queries/mutations)
+2. `npm run dev` — Next.js frontend on port 3034 (already running as PID 31980)
+
+Without the Convex backend, authenticated pages will fail with connection errors.
 
 ---
 

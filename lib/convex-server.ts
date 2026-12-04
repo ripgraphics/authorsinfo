@@ -44,7 +44,8 @@ export async function convexMutation<T>(
 
 export async function getRecentBooksFromConvex(limit = 6): Promise<ConvexBook[]> {
   try {
-    const books = await convexQuery<ConvexBook[]>(api.queries.books.listBooks, { limit })
+    // Use bookList.listBooks which enriches books with coverUrl
+    const books = await convexQuery<ConvexBook[]>(api.queries.bookList.listBooks, { limit })
     return books || []
   } catch (error) {
     console.error('getRecentBooksFromConvex failed:', error)

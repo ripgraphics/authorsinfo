@@ -4,10 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, MessageCircle, MoreHorizontal, Pencil, Search } from 'lucide-react'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
 import { GiphyFetch } from '@giphy/js-fetch-api'
 import type { ChatComposerGif } from '@/components/chat-composer'
-import type { Database } from '@/types/database'
 import { useAuth } from '@/hooks/useAuth'
 import { useRouter } from 'next/navigation'
 import { broadcastChatUnreadTotal } from '@/hooks/use-chat-unread'
@@ -121,9 +119,7 @@ export function FloatingChat({
   const [leftRailOpen, setLeftRailOpen] = useState(true)
   const [mobileConversationOpen, setMobileConversationOpen] = useState(Boolean(initialConversationId))
   const conversationsRef = useRef<MessengerConversation[]>([])
-  const channelRef = useRef<ReturnType<
-    ReturnType<typeof createBrowserClient<Database>>['channel']
-  > | null>(null)
+  const channelRef = useRef<number | null>(null)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const lastSentMessageIdRef = useRef<string | null>(null)
   // Tracks the message count seen on the previous render for this
@@ -639,63 +635,66 @@ export function FloatingChat({
         if (!historyController.signal.aborted) setLoadingMessages(false)
       })
 
-    const client = createBrowserClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!.trim(),
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim()
-    )
-    const channel = client
-      .channel(`floating-direct-${activeConversationId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: isGroupConversation ? 'group_chat_messages' : 'direct_conversation_messages',
-          filter: `${isGroupConversation ? 'channel_id' : 'conversation_id'}=eq.${activeConversationId}`,
-        },
-        (payload) => {
-          const message = isGroupConversation
-            ? normalizeGroupMessage(payload.new as Parameters<typeof normalizeGroupMessage>[0])
-            : normalizeDirectMessage(payload.new as Parameters<typeof normalizeDirectMessage>[0])
-          setMessages((current) =>
-            appendUniqueMessage(current, message)
+    // Convex/Supabase replacement: poll for new messages instead of
+    // postgres_changes realtime subscriptions, since we no longer connect
+    // to a live Postgres database from the browser.
+    const INTERVAL_MS = 3000
+    const startPolling = () => {
+      setConnectionError(false)
+      channelRef.current = window.setInterval(async () => {
+        try {
+          const lastMsg = messages[messages.length - 1]
+          const before = lastMsg?.createdAt
+          const resp = await fetch(
+            `/api/messages/direct/${activeConversationId}?limit=10${
+              before ? `&before=${encodeURIComponent(before)}` : ''
+            }`,
+            { cache: 'no-store' }
           )
-          if (message.senderId !== userId && !isGroupConversation) {
-            if (open) {
-              void fetch(`/api/messages/direct/${activeConversationId}/read-state`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ last_read_message_id: message.id }),
-              })
-            } else {
-              setUnreadConversations((current) => {
-                const existing = current.find(
-                  (conversation) => conversation.id === activeConversationId
-                )
-                if (existing) {
-                  return current.map((conversation) =>
-                    conversation.id === activeConversationId
-                      ? { ...conversation, unread_count: conversation.unread_count + 1 }
-                      : conversation
-                  )
-                }
-                return current
-              })
+          if (!resp.ok) return
+          const data = await resp.json() as { messages: Parameters<typeof normalizeDirectMessage>[0][]; has_more?: boolean }
+          const newMsgs = (data.messages ?? [])
+            .filter((m) => !m.created_at || !lastMsg?.createdAt || m.created_at > lastMsg.createdAt)
+            .map(normalizeDirectMessage)
+          for (const message of newMsgs) {
+            setMessages((current) => appendUniqueMessage(current, message))
+            if (message.senderId !== userId) {
+              if (open) {
+                void fetch(`/api/messages/direct/${activeConversationId}/read-state`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ last_read_message_id: message.id }),
+                })
+              } else {
+                setUnreadConversations((current) => {
+                  const existing = current.find((c) => c.id === activeConversationId)
+                  if (existing) {
+                    return current.map((c) =>
+                      c.id === activeConversationId
+                        ? { ...c, unread_count: c.unread_count + 1 }
+                        : c
+                    )
+                  }
+                  return current
+                })
+              }
             }
           }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') setConnectionError(false)
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        } catch {
           setConnectionError(true)
         }
-      })
-    channelRef.current = channel
+      }, INTERVAL_MS)
+    }
+    const stopPolling = () => {
+      if (channelRef.current) {
+        window.clearInterval(channelRef.current)
+        channelRef.current = null
+      }
+    }
+    startPolling()
     return () => {
       historyController.abort()
-      channelRef.current = null
-      void client.removeChannel(channel)
+      stopPolling()
     }
   }, [
     activeConversationId,

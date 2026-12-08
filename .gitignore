@@ -60,3 +60,7 @@ __pycache__/
 vercel_list_output.txt
 # Temporary directories created by assistant tooling
 tmpclaude-*
+
+# Production data exports (contain real user data - never commit)
+scripts/prod-export.zip
+scripts/prod-export-unzipped/

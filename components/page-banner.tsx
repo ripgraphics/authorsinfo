@@ -6,7 +6,7 @@
  * Example usage:
  *
  * ```tsx
- * // Basic usage - automatically fetches 4 random images from Supabase
+ * // Basic usage - automatically fetches 4 random images from Convex
  * <PageBanner />
  *
  * // Custom slides (only if needed)
@@ -34,8 +34,8 @@ import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { createClient } from '@supabase/supabase-js'
-import { Database } from '@/types/database'
+import { useQuery } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 
 interface BannerSlide {
   imageUrl: string
@@ -59,54 +59,12 @@ interface PageBannerProps {
   enabled?: boolean
 }
 
-// Helper function to create Supabase client
-const supabase = createClient<Database>(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-)
-
-// Function to fetch random images from Supabase
-async function fetchRandomImages(count = 4) {
-  try {
-    const { data, error } = await supabase
-      .from('images')
-      .select('id, url, alt_text')
-      .order('id', { ascending: false })
-      .limit(50)
-
-    if (error) {
-      console.error('Error fetching random images:', error)
-      return getFallbackImages(count)
-    }
-
-    if (!data || data.length === 0) {
-      return getFallbackImages(count)
-    }
-
-    // Shuffle and take the first 'count' images
-    const shuffled = data.sort(() => 0.5 - Math.random())
-    const selected = shuffled.slice(0, count)
-
-    return selected.map((image: any) => ({
-      imageUrl: image.url,
-      altText: image.alt_text || `Image ${image.id}`,
-    }))
-  } catch (error) {
-    console.error('Error in fetchRandomImages:', error)
-    return getFallbackImages(count)
-  }
-}
-
-// Provide fallback images in case Supabase is not available
-function getFallbackImages(count = 4) {
-  const fallbackImages = [
-    { imageUrl: '/placeholder.svg', altText: 'Book Cover 1' },
-    { imageUrl: '/placeholder.svg', altText: 'Book Cover 2' },
-    { imageUrl: '/placeholder.svg', altText: 'Book Cover 3' },
-    { imageUrl: '/placeholder.svg', altText: 'Book Cover 4' },
-  ]
-
-  return fallbackImages.slice(0, count)
+// Provide fallback images in case no data is available
+function getFallbackImages(count = 4): BannerSlide[] {
+  return Array.from({ length: count }, (_, i) => ({
+    imageUrl: '/placeholder.svg',
+    altText: `Book Cover ${i + 1}`,
+  }))
 }
 
 export function PageBanner({
@@ -129,6 +87,9 @@ export function PageBanner({
   const [touchEnd, setTouchEnd] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const timerRef = useRef<NodeJS.Timeout | null>(null)
+
+  // Fetch banner images from Convex
+  const photos = useQuery(api.queries.photos.listPhotos, { limit: 50 })
 
   // Minimum swipe distance (in px)
   const minSwipeDistance = 50
@@ -157,25 +118,35 @@ export function PageBanner({
     }
   }
 
-  // Load slides (either custom or from Supabase)
+  // Load slides (either custom or from Convex)
   useEffect(() => {
     const loadSlides = async () => {
-      setIsLoading(true)
-
       if (customSlides && customSlides.length > 0) {
         setSlides(customSlides)
+        setIsLoading(false)
+        return
+      }
+
+      setIsLoading(true)
+
+      if (photos && photos.length > 0) {
+        const shuffled = [...photos].sort(() => 0.5 - Math.random())
+        const selected = shuffled.slice(0, 4)
+        setSlides(
+          selected.map((p: any) => ({
+            imageUrl: p.imageUrl || p.url || '/placeholder.svg',
+            altText: p.alt_text || p.description || 'Image',
+          }))
+        )
       } else {
-        const randomImages = await fetchRandomImages(4)
-        if (randomImages.length > 0) {
-          setSlides(randomImages)
-        }
+        setSlides(getFallbackImages(4))
       }
 
       setIsLoading(false)
     }
 
     loadSlides()
-  }, [customSlides])
+  }, [customSlides, photos])
 
   // Autoplay function
   useEffect(() => {

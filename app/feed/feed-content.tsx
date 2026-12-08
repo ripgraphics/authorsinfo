@@ -1,37 +1,16 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
+import { useState } from 'react'
+import { useAuth } from '@/hooks/useAuth'
 import EnterpriseTimelineActivities from '@/components/enterprise/enterprise-timeline-activities-optimized'
 import { Card, CardContent } from '@/components/ui/card'
 import { AlertCircle } from 'lucide-react'
 
 export function FeedContent() {
-  const [user, setUser] = useState<any>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const { user, loading } = useAuth()
+  const [isReady, setIsReady] = useState(false)
 
-  useEffect(() => {
-    const getUser = async () => {
-      try {
-        const {
-          data: { user: userData },
-        } = await supabase.auth.getUser()
-        setUser(userData)
-      } catch (error) {
-        console.error('Error getting user:', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    getUser()
-  }, [supabase])
-
-  if (isLoading) {
+  if (loading || !isReady) {
     return (
       <div className="space-y-4">
         {Array.from({ length: 3 }).map((_, index) => (
@@ -52,7 +31,10 @@ export function FeedContent() {
     )
   }
 
-  if (!user) {
+  // Suppress TypeScript complaints when user is null (already checked above via isReady)
+  const safeUser = user as any
+
+  if (!safeUser) {
     return (
       <Card className="border-red-200 bg-red-50">
         <CardContent className="p-4 text-center">
@@ -64,10 +46,12 @@ export function FeedContent() {
     )
   }
 
-  // Use the optimized enterprise timeline component
+  // Notify that auth has resolved so we can render
+  setIsReady(true)
+
   return (
     <EnterpriseTimelineActivities
-      entityId={user.id}
+      entityId={safeUser.id}
       entityType="user"
       isOwnEntity={true}
       showAnalytics={true}

@@ -20,6 +20,7 @@ import type * as mutations_backfill_user_roles from "../mutations/backfill_user_
 import type * as mutations_books from "../mutations/books.js";
 import type * as mutations_bulk_import from "../mutations/bulk_import.js";
 import type * as mutations_comments from "../mutations/comments.js";
+import type * as mutations_createAlbum from "../mutations/createAlbum.js";
 import type * as mutations_fixImageEntityIds from "../mutations/fixImageEntityIds.js";
 import type * as mutations_follows from "../mutations/follows.js";
 import type * as mutations_friends from "../mutations/friends.js";
@@ -29,6 +30,7 @@ import type * as mutations_notifications from "../mutations/notifications.js";
 import type * as mutations_photos from "../mutations/photos.js";
 import type * as mutations_publishers from "../mutations/publishers.js";
 import type * as mutations_reading_progress from "../mutations/reading_progress.js";
+import type * as mutations_setAlbumCover from "../mutations/setAlbumCover.js";
 import type * as mutations_shelves from "../mutations/shelves.js";
 import type * as mutations_uploads from "../mutations/uploads.js";
 import type * as queries_activities from "../queries/activities.js";
@@ -87,6 +89,7 @@ declare const fullApi: ApiFromModules<{
   "mutations/books": typeof mutations_books;
   "mutations/bulk_import": typeof mutations_bulk_import;
   "mutations/comments": typeof mutations_comments;
+  "mutations/createAlbum": typeof mutations_createAlbum;
   "mutations/fixImageEntityIds": typeof mutations_fixImageEntityIds;
   "mutations/follows": typeof mutations_follows;
   "mutations/friends": typeof mutations_friends;
@@ -96,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   "mutations/photos": typeof mutations_photos;
   "mutations/publishers": typeof mutations_publishers;
   "mutations/reading_progress": typeof mutations_reading_progress;
+  "mutations/setAlbumCover": typeof mutations_setAlbumCover;
   "mutations/shelves": typeof mutations_shelves;
   "mutations/uploads": typeof mutations_uploads;
   "queries/activities": typeof queries_activities;

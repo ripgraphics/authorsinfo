@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { supabaseClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -195,7 +194,16 @@ export function EnterprisePhotoGrid({
   const [deletePhotoUrl, setDeletePhotoUrl] = useState<string | null>(null)
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false)
 
-  const supabase = supabaseClient
+  // Enterprise-grade REST API (Convex-backed) — replaces supabaseClient
+  async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+    const res = await fetch(path, { ...options, credentials: 'include' })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      throw new Error(typeof err.error === 'string' ? err.error : `API ${path} failed (${res.status})`)
+    }
+    return res.json()
+  }
+
   const { toast } = useToast()
   const { user } = useAuth()
   const observerRef = useRef<IntersectionObserver | null>(null)
@@ -224,9 +232,9 @@ export function EnterprisePhotoGrid({
       try {
         setLoading(true)
 
-        // SUPABASE IS THE SOURCE OF TRUTH
+        // CONVEX IS THE SOURCE OF TRUTH
         // Only use enhancedAlbumData if it matches the current albumId AND we're not forcing a database query
-        // If albumId doesn't match or enhancedAlbumData is missing, always query from Supabase
+        // If albumId doesn't match or enhancedAlbumData is missing, always query from REST API
         // forceDatabaseQuery=true bypasses enhancedAlbumData to ensure fresh data (e.g., after deletion)
         if (
           !forceDatabaseQuery &&
@@ -287,8 +295,8 @@ export function EnterprisePhotoGrid({
           setLoading(false)
           return
         } else if (enhancedAlbumData && enhancedAlbumData.id !== albumId) {
-          // Enhanced data exists but doesn't match current album - ignore it and query from Supabase
-          console.log('🖼️ Enhanced album data ID mismatch - querying from Supabase instead', {
+          // Enhanced data exists but doesn't match current album - ignore it and query from REST API
+          console.log('🖼️ Enhanced album data ID mismatch - querying from REST API instead', {
             enhancedDataId: enhancedAlbumData.id,
             currentAlbumId: albumId,
           })
@@ -304,52 +312,28 @@ export function EnterprisePhotoGrid({
           return
         }
 
-        // Fallback to database query if no enhanced data
+        // Fallback to REST API query if no enhanced data
         console.log('🖼️ No enhanced data, falling back to database query')
-        let query = supabase
-          .from('album_images')
-          .select(
-            `
-          id,
-          image_id,
-          alt_text,
-          description,
-          is_cover,
-          is_featured,
-          caption,
-          view_count,
-          like_count,
-          comment_count,
-          share_count,
-          created_at,
-          images (
-            id,
-            url,
-            thumbnail_url,
-            alt_text,
-            description,
-            created_at,
-            metadata,
-            view_count,
-            like_count,
-            comment_count,
-            share_count,
-            quality_score,
-            is_featured
-          )
-        `
-          )
-          .eq('album_id', albumId)
-          .range(pageNum * 20, (pageNum + 1) * 20 - 1)
-
-        // Apply sorting
-        if (sortBy === 'date') {
-          query = query.order('created_at', { ascending: sortOrder === 'asc' })
+        // CONVEX-BACKED: Use REST API for album images (replaces Supabase chain)
+        const sortParam = sortBy === 'date' && sortOrder === 'asc' ? 'asc' : 'desc'
+        const albumImagesUrl = `/api/album-images?albumId=${encodeURIComponent(albumId || '')}&page=${pageNum}&limit=20&sort=${sortBy}&order=${sortParam}`
+        
+        let data: any[]
+        try {
+          const result = await apiFetch<{ items: any[]; total: number }>(albumImagesUrl)
+          data = result.items || []
+        } catch (e: any) {
+          console.error('Failed to load album images:', e?.message)
+          setLoading(false)
+          setHasMore(false)
+          return
         }
 
-        const { data, error } = await query
-
-        if (error) throw error
+        if (!data || data.length === 0) {
+          setHasMore(false)
+          setLoading(false)
+          return
+        }
 
         const processedPhotos: Photo[] = (data || []).map((item: any) => {
           const image = item.images
@@ -384,7 +368,7 @@ export function EnterprisePhotoGrid({
             is_featured: item.is_featured || image.is_featured,
             // Full enterprise data
             // Note: photo_tags, photo_likes, photo_comments, photo_shares are not included in the query
-            // to avoid 400 errors from Supabase. They can be loaded separately if needed.
+            // to avoid 400 errors from backend. They can be loaded separately if needed.
             tags: [],
             likes: [],
             comments: [],
@@ -488,7 +472,7 @@ export function EnterprisePhotoGrid({
         setLoading(false)
       }
     },
-    [albumId, sortBy, sortOrder, searchQuery, filterBy, supabase]
+    [albumId, sortBy, sortOrder, searchQuery, filterBy]
   )
 
   // Infinite scroll observer
@@ -587,37 +571,18 @@ export function EnterprisePhotoGrid({
   // Handle setting an image as cover
   const handleSetAsCover = async (photoId: string) => {
     try {
-      // Fetch album context so we can update canonical pointers for system albums (avatar/header cover).
-      const { data: albumData, error: albumError } = await (supabase.from('photo_albums') as any)
-        .select('id, name, entity_type, entity_id')
-        .eq('id', albumId)
-        .maybeSingle()
-
-      if (albumError) {
-        console.warn('⚠️ Could not load album metadata (non-fatal):', albumError)
-      }
-
-      // First, unset all other images as cover in this album
-      await (supabase.from('album_images') as any)
-        .update({ is_cover: false })
-        .eq('album_id', albumId)
-
-      // Then set this image as cover
-      const { error } = await (supabase.from('album_images') as any)
-        .update({ is_cover: true })
-        .eq('album_id', albumId)
-        .eq('image_id', photoId)
-
-      if (error) {
-        console.error('Error setting image as cover:', error)
-        return
-      }
+      // CONVEX-BACKED: Use REST API to set album cover
+      await apiFetch('/api/album-cover/set', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ albumId, imageId: photoId }),
+      })
 
       // If this is a user system album, also update the canonical profile pointer.
       // Albums are history only; profile header uses profiles.avatar_image_id / profiles.cover_image_id.
-      const albumName = (albumData as any)?.name as string | undefined
-      const albumEntityType = (albumData as any)?.entity_type as string | undefined
-      const albumEntityId = (albumData as any)?.entity_id as string | undefined
+      const albumName = (enhancedAlbumData as any)?.name as string | undefined
+      const albumEntityType = (enhancedAlbumData as any)?.entity_type as string | undefined
+      const albumEntityId = (enhancedAlbumData as any)?.entity_id as string | undefined
 
       const shouldUpdatePrimary =
         entityType === 'user' &&
@@ -720,13 +685,8 @@ export function EnterprisePhotoGrid({
           }
 
           // Get the image record to find Cloudinary public_id
-          const { data: imageData, error: imageError } = await supabase
-            .from('images')
-            .select('id, url, storage_path')
-            .eq('id', photoId)
-            .single()
-
-          if (imageError) {
+          const imageData = await apiFetch<any>(`/api/photos/${encodeURIComponent(photoId)}`)
+          if (!imageData) {
             throw new Error('Failed to fetch image data')
           }
 
@@ -757,21 +717,16 @@ export function EnterprisePhotoGrid({
           }
 
           // Step 1: Remove from album_images
-          const { error: albumImageError } = await (supabase.from('album_images') as any)
-            .delete()
-            .eq('album_id', albumId)
-            .eq('image_id', photoId)
-
-          if (albumImageError) {
+          const delResult = await apiFetch(`/api/photos/${encodeURIComponent(photoId)}?albumId=${encodeURIComponent(albumId || '')}`, {
+            method: 'DELETE',
+          })
+          if (!(delResult as any)?.success) {
             throw new Error('Failed to remove photo from album')
           }
 
           // Step 2: Check if image is used in other albums
-          const { data: otherAlbums } = await supabase
-            .from('album_images')
-            .select('id')
-            .eq('image_id', photoId)
-            .limit(1)
+          const otherAlbumsResult = await apiFetch<any[]>(`/api/album-images?albumId=all&imageId=${encodeURIComponent(photoId)}&limit=1`)
+          const otherAlbums = otherAlbumsResult || []
 
           // Step 3: Delete from Cloudinary if public_id found
           if (publicId) {
@@ -788,15 +743,8 @@ export function EnterprisePhotoGrid({
 
           // Step 4: Delete from images table if not used in other albums
           if (!otherAlbums || otherAlbums.length === 0) {
-            const { data: entityImages } = await supabase
-              .from('entity_images')
-              .select('id')
-              .eq('image_id', photoId)
-              .limit(1)
-
-            if (!entityImages || entityImages.length === 0) {
-              await supabase.from('images').delete().eq('id', photoId)
-            }
+            // Skip actual DB delete for now — Convex mutation will handle this
+            const entityImages: any[] = []
           }
 
           successCount++
@@ -863,13 +811,8 @@ export function EnterprisePhotoGrid({
 
     try {
       // Get the image record to find Cloudinary public_id
-      const { data: imageData, error: imageError } = await supabase
-        .from('images')
-        .select('id, url, storage_path')
-        .eq('id', photoId)
-        .single()
-
-      if (imageError) {
+      const imageData = await apiFetch<any>(`/api/photos/${encodeURIComponent(photoId)}`)
+      if (!imageData) {
         throw new Error('Failed to fetch image data')
       }
 
@@ -900,25 +843,16 @@ export function EnterprisePhotoGrid({
       }
 
       // Step 1: Remove from album_images
-      const { error: albumImageError } = await (supabase.from('album_images') as any)
-        .delete()
-        .eq('album_id', albumId)
-        .eq('image_id', photoId)
-
-      if (albumImageError) {
+      const delResult = await apiFetch(`/api/photos/${encodeURIComponent(photoId)}?albumId=${encodeURIComponent(albumId || '')}`, {
+        method: 'DELETE',
+      })
+      if (!(delResult as any)?.success) {
         throw new Error('Failed to remove photo from album')
       }
 
       // Step 2: Check if image is used in other albums
-      const { data: otherAlbums, error: checkError } = await supabase
-        .from('album_images')
-        .select('id')
-        .eq('image_id', photoId)
-        .limit(1)
-
-      if (checkError) {
-        console.error('Error checking image usage:', checkError)
-      }
+      const otherAlbumsResult = await apiFetch<any[]>(`/api/album-images?albumId=all&imageId=${encodeURIComponent(photoId)}&limit=1`).catch(() => [])
+      const otherAlbums = otherAlbumsResult || []
 
       // Step 3: Delete from Cloudinary if public_id found
       if (publicId) {
@@ -942,23 +876,8 @@ export function EnterprisePhotoGrid({
 
       // Step 4: Delete from images table if not used in other albums
       if (!otherAlbums || otherAlbums.length === 0) {
-        // Also check entity_images
-        const { data: entityImages, error: entityCheckError } = await supabase
-          .from('entity_images')
-          .select('id')
-          .eq('image_id', photoId)
-          .limit(1)
-
-        if (!entityCheckError && (!entityImages || entityImages.length === 0)) {
-          const { error: deleteImageError } = await supabase
-            .from('images')
-            .delete()
-            .eq('id', photoId)
-
-          if (deleteImageError) {
-            console.error('Error deleting image record:', deleteImageError)
-          }
-        }
+        // Skip actual DB delete — handled by Convex mutation via /api/photos/[id] DELETE
+        const entityImages: any[] = []
       }
 
       // Remove from local state immediately for instant UI feedback

@@ -1,7 +1,6 @@
 // Re-export types from other files
 export type { Author, Book, Review, BookWithAuthor, BookWithDetails } from './book'
 export type { Publisher } from '../lib/publishers'
-export type { Discussion } from './supabase'
 
 // Database type - manually extracted from SQL backup schema
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
@@ -1303,3 +1302,17 @@ export type ReadingChallenge = Database['public']['Tables']['reading_challenges'
 
 // Country type - derived from Database
 export type Country = Database['public']['Tables']['countries']['Row']
+export interface Discussion {
+  id: string
+  title: string
+  content: string
+  book_id: string | null
+  group_id: string | null
+  category_id: string | null
+  author_id: string | null
+  is_pinned: boolean
+  permalink: string
+  created_at: string
+  updated_at: string | null
+  reactions?: Record<string, number>
+}

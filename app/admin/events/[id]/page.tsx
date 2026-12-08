@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { createClient } from '@/lib/supabase-server'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import { CheckCircleIcon, XCircleIcon, EyeIcon, ChartBarIcon } from '@heroicons/react/24/outline'
 import { Button } from '@/components/ui/button'
 import AdminEventStatusActions from './status-actions'
@@ -12,45 +13,21 @@ export default async function AdminEventDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const supabase = createClient()
-  const { data: event, error } = await supabase
-    .from('events')
-    .select(`*, category:event_categories(*), created_by, status`)
-    .eq('id', id)
-    .single()
+
+  // Fetch event data using Convex
+  const event = await fetchQuery(api.queries.events.getEventById, { id })
 
   if (!event) {
     notFound()
   }
 
-  // Fetch analytics
-  const { data: analytics } = await supabase
-    .from('event_analytics')
-    .select('*')
-    .eq('event_id', event.id)
-    .order('date', { ascending: false })
-    .limit(30)
-
-  // Fetch comments for moderation
-  const { data: comments } = await supabase
-    .from('event_comments')
-    .select('id, user_id, content, created_at, is_hidden')
-    .eq('event_id', event.id)
-    .order('created_at', { ascending: false })
-
-  // Fetch chat messages for moderation
-  const { data: chatMessages } = await supabase
-    .from('event_chat_messages')
-    .select('id, user_id, message, created_at, is_hidden')
-    .eq('event_id', event.id)
-    .order('created_at', { ascending: false })
-
-  // Fetch approval log
-  const { data: approvalLog } = await supabase
-    .from('event_approvals')
-    .select('id, approval_status, review_notes, reviewer_id, reviewed_at')
-    .eq('event_id', event.id)
-    .order('reviewed_at', { ascending: false })
+  // Fetch related data
+  const [analytics, comments, chatMessages, approvalLog] = await Promise.all([
+    fetchQuery(api.queries.events.getEventAnalytics, { eventId: event.id }),
+    fetchQuery(api.queries.events.getEventComments, { eventId: event.id }),
+    fetchQuery(api.queries.events.getEventChatMessages, { eventId: event.id }),
+    fetchQuery(api.queries.events.getEventApprovalLog, { eventId: event.id }),
+  ])
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl">

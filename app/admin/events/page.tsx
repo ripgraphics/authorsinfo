@@ -1,4 +1,5 @@
-import { createClient } from '@/lib/supabase-server'
+import { fetchQuery } from 'convex/nextjs'
+import { api } from '@/convex/_generated/api'
 import AdminEventsBulkUI from './client'
 
 export default async function AdminEventsPage({
@@ -13,39 +14,32 @@ export default async function AdminEventsPage({
   const limit = 20
   const offset = (page - 1) * limit
 
-  // Fetch all events, including drafts and pending approval
-  const supabase = createClient()
+  // Fetch all events using Convex query
+  const allEvents = await fetchQuery(api.queries.events.listEvents, {})
+
+  // Filter and paginate client-side
   const status = params?.status || ''
   const search = params?.search || ''
   const creator = params?.creator || ''
-  let query = supabase
-    .from('events')
-    .select(`*, category:event_categories(*), created_by, status`, { count: 'exact' })
-    .order('created_at', { ascending: false })
-    .range(offset, offset + limit - 1)
+
+  let filteredEvents = allEvents
   if (status) {
-    query = query.eq('status', status)
+    filteredEvents = filteredEvents.filter((e: any) => e.status === status)
   }
   if (search) {
-    query = query.ilike('title', `%${search}%`)
+    filteredEvents = filteredEvents.filter((e: any) =>
+      e.title?.toLowerCase().includes(search.toLowerCase())
+    )
   }
   if (creator) {
-    query = query.eq('created_by', creator)
+    filteredEvents = filteredEvents.filter((e: any) => e.created_by === creator)
   }
-  const { data: events, error, count: totalCount } = await query
 
-  // Get unique creators for filter and user info
+  const totalCount = filteredEvents.length
+  const events = filteredEvents.slice(offset, offset + limit)
+
+  // Get unique creators for filter
   const creators = Array.from(new Set((events || []).map((e: any) => e.created_by))).filter(Boolean)
-  let userMap: Record<string, { id: string; name: string; email: string; created_at: string }> = {}
-  if (creators.length > 0) {
-    const { data: users } = await supabase
-      .from('users')
-      .select('id, name, email, created_at')
-      .in('id', creators)
-    if (users) {
-      userMap = Object.fromEntries(users.map((u: any) => [u.id, u]))
-    }
-  }
 
   // Bulk actions and selection state will be handled in a client component
   return (
@@ -57,8 +51,8 @@ export default async function AdminEventsPage({
       creator={creator}
       page={page}
       limit={limit}
-      totalCount={totalCount || 0}
-      userMap={userMap}
+      totalCount={totalCount}
+      userMap={{}}
     />
   )
 }

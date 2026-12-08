@@ -2,6 +2,24 @@ import { query } from '../_generated/server'
 import { v } from 'convex/values'
 
 /**
+ * List albums by entity ID and type — replaces supabase.from('photo_albums').eq('entity_id', ...).eq('entity_type', ...)
+ */
+export const listAlbumsByEntity = query({
+  args: { entityId: v.string(), entityType: v.string() },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query('photo_albums').collect()
+    return rows
+      .filter((a: any) => a.entityId === args.entityId || a.entity_id === args.entityId)
+      .filter((a: any) => a.entityType === args.entityType || a.entity_type === args.entityType)
+      .sort((a: any, b: any) => {
+        const aTime = a.createdAt || a.created_at || 0
+        const bTime = b.createdAt || b.created_at || 0
+        return typeof bTime === 'number' && typeof aTime === 'number' ? bTime - aTime : 0
+      })
+  },
+})
+
+/**
  * Get album by ID — replaces supabase.from('photo_albums').eq('id', id)
  */
 export const getAlbumById = query({

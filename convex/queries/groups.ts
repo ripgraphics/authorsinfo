@@ -263,6 +263,71 @@ export const listContentModerationLogs = query({
 })
 
 /**
+ * List groups with optional filtering by tab, search, category, sorting, pagination.
+ * Supports discover (public only), my-groups (user's groups), and featured tabs.
+ */
+export const listGroups = query({
+  args: {
+    tab: v.optional(v.string()),
+    search: v.optional(v.string()),
+    category: v.optional(v.string()),
+    sortBy: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    userId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const limit = Math.max(1, Math.min(args.limit ?? 50, 200))
+    let rows = await ctx.db.query('groups').collect()
+
+    // Filter by tab
+    if (args.tab === 'discover' || !args.tab) {
+      rows = rows.filter((g: any) => g.isPrivate === false || g.is_private === false)
+    } else if (args.tab === 'my-groups' && args.userId) {
+      rows = rows.filter((g: any) =>
+        (g.ownerId ?? g.owner_id) === args.userId ||
+        (g.createdBy ?? g.created_by) === args.userId
+      )
+    } else if (args.tab === 'featured') {
+      rows = rows.filter((g: any) => g.isPrivate === false || g.is_private === false)
+    }
+
+    // Filter by category
+    if (args.category && args.category !== 'all') {
+      rows = rows.filter((g: any) => (g.category ?? '') === args.category)
+    }
+
+    // Search filter (case-insensitive)
+    if (args.search && args.search.trim()) {
+      const q = args.search.trim().toLowerCase()
+      rows = rows.filter((g: any) => {
+        const name = (g.name ?? '').toLowerCase()
+        const desc = ((g.description ?? '') as string).toLowerCase()
+        return name.includes(q) || desc.includes(q)
+      })
+    }
+
+    // Sort
+    const sortBy = args.sortBy ?? 'recent'
+    rows.sort((a: any, b: any) => {
+      if (sortBy === 'popular') {
+        const aCount = (a.memberCount ?? a.member_count ?? 0) as number
+        const bCount = (b.memberCount ?? b.member_count ?? 0) as number
+        return bCount - aCount
+      }
+      if (sortBy === 'alphabetical') {
+        return (a.name ?? '').localeCompare(b.name ?? '')
+      }
+      // recent is default
+      const aTime = (a.createdAt ?? a.created_at ?? 0) as unknown as number
+      const bTime = (b.createdAt ?? b.created_at ?? 0) as unknown as number
+      return bTime - aTime
+    })
+
+    return rows.slice(0, limit)
+  },
+})
+
+/**
  * List group analytics records
  */
 export const listGroupAnalytics = query({

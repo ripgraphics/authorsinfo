@@ -1,52 +1,38 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
-import type { Database } from '@/types/database'
+import { useQuery } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 import { Loader } from 'lucide-react'
 
 export function TableInfo() {
   const [tableInfo, setTableInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  
+  // Fetch sample activity data to infer schema
+  const activities = useQuery(api.queries.activities.getPublicFeedActivities, { limit: 1 })
+  const activity = activities?.activities?.[0]
 
   useEffect(() => {
-    async function fetchTableInfo() {
-      try {
-        // Get activities table structure by querying a sample row
-        const { data, error } = await supabase.from('activities').select('*').limit(1)
+    if (!activity) return
+    
+    try {
+      const columns = Object.keys(activity).filter(k => !k.startsWith('_'))
+      const columnInfo = columns.map((key) => ({
+        column_name: key,
+        data_type: typeof activity[key],
+        is_nullable: activity[key] === null ? 'YES' : 'NO',
+      }))
 
-        if (error) {
-          throw error
-        }
-
-        // If we get data, extract the column information
-        if (data && data.length > 0) {
-          const sampleRow = data[0]
-          const columnInfo = Object.keys(sampleRow).map((key) => ({
-            column_name: key,
-            data_type: typeof sampleRow[key],
-            is_nullable: sampleRow[key] === null ? 'YES' : 'NO',
-          }))
-
-          setTableInfo(columnInfo)
-        } else {
-          setError('No data found in activities table')
-        }
-      } catch (err: any) {
-        console.error('Error fetching table info:', err)
-        setError(err.message || 'Failed to fetch table information')
-      } finally {
-        setLoading(false)
-      }
+      setTableInfo(columnInfo)
+    } catch (err: any) {
+      console.error('Error analyzing table structure:', err)
+      setError(err.message || 'Failed to analyze table information')
+    } finally {
+      setLoading(false)
     }
-
-    fetchTableInfo()
-  }, [supabase])
+  }, [activity])
 
   if (loading) {
     return (

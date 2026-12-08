@@ -258,3 +258,19 @@ export const toggleCommentLike = mutation({
     }
   },
 })
+
+
+/**
+ * Delete an image record from the images table.
+ * Replaces supabaseAdmin.from('images').delete().eq('id', id)
+ */
+export const deleteImage = mutation({
+  args: { imageId: v.string() },
+  handler: async (ctx, args) => {
+    const all = await ctx.db.query('images').collect()
+    const img = all.find((r: any) => r.id === args.imageId)
+    if (!img) return { success: false, error: 'Image not found' }
+    await ctx.db.delete(img._id)
+    return { success: true }
+  },
+})

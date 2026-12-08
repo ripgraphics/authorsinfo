@@ -1,0 +1,96 @@
+{
+  "timestamp": "2026-12-02T11:00:00Z",
+  "database_comparison": {
+    "supabase": {
+      "total_tables": 254,
+      "source": "information_schema.tables WHERE table_schema='public'",
+      "verified_by": "user_SQL_query"
+    },
+    "production_convex": {
+      "total_tables": 291,
+      "project": "authors-info:authorsinfo",
+      "deployment": "main",
+      "key_table_counts": {
+        "users": 313,
+        "authors": 696,
+        "books": 672,
+        "publishers": 319,
+        "images": 1008,
+        "notifications": 143,
+        "follows": 255,
+        "profiles": 313,
+        "comments": 78,
+        "group_members": 27
+      }
+    },
+    "local_convex_dev": {
+      "total_tables": 291,
+      "status": "imported_from_production",
+      "key_table_counts": {
+        "users": 313,
+        "authors": 696,
+        "books": 672,
+        "publishers": 319,
+        "images": 1008,
+        "notifications": 143,
+        "follows": 255,
+        "profiles": 313,
+        "comments": 78,
+        "group_members": 27
+      },
+      "match_status": "ALL_ROWS_MATCH_PRODUCTION"
+    }
+  },
+  "migration_status": {
+    "read_operations": "WORKING_WITH_REAL_DATA",
+    "write_operations": "BLOCKED_BY_SUPABASE_AUTH",
+    "files_still_using_supabase": 299,
+    "permalink_issue": "ALL_USERS_MISSING_SLUGS"
+  },
+  "browser_tests": {
+    "homepage": "200 OK",
+    "authors_page": "200 OK",
+    "books_page": "200 OK",
+    "groups_page": "200 OK",
+    "profile_detail": "200 OK (UUID resolution)",
+    "author_detail": "200 OK",
+    "book_detail": "200 OK"
+  }
+}
+  "production_convex": {
+    "access_status": "denied",
+    "error": "You don't have access to the selected project",
+    "cannot_verify": true
+  },
+  "supabase": {
+    "connection_status": "failed",
+    "error": "could not translate host name to address",
+    "marked_offline": true,
+    "env_var": "SUPABASE_OFFLINE=1",
+    "cannot_verify": true
+  },
+  "migration_gaps": {
+    "permalink_field_missing": true,
+    "app_files_still_using_supabase": 299,
+    "total_supabase_references": 6052,
+    "files_affected": 822
+  },
+  "browser_tests": {
+    "homepage": "200 OK",
+    "authors_page": "200 OK",
+    "books_page": "200 OK",
+    "groups_page": "200 OK",
+    "profile_detail": "200 OK (using supabaseId)",
+    "author_detail": "200 OK (using supabaseId)",
+    "book_detail": "200 OK (using supabaseId)"
+  },
+  "e2e_tests": {
+    "total": 51,
+    "passed": 18,
+    "failed": 3,
+    "skipped": 27,
+    "failure_reason": "Supabase fetch errors (expected - SUPABASE_OFFLINE=1)"
+  },
+  "status": "Core read functionality working. Write operations blocked by missing Supabase Auth."
+}
+

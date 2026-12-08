@@ -1,8 +1,9 @@
 'use client'
 
 import React, { useState, useRef, useCallback, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
 import { useAuth } from '@/hooks/useAuth'
+import { useMutation } from 'convex/react'
+import { api } from '@/convex/_generated/api'
 import { Post, CreatePostData, PostContentType, PostVisibility } from '@/types/post'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,10 +32,7 @@ export default function PostEditor({
   existingPost,
 }: PostEditorProps) {
   const { user } = useAuth()
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const createActivity = useMutation(api.mutations.activities.createActivity)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const [content, setContent] = useState(
@@ -62,26 +60,17 @@ export default function PostEditor({
     setErrors([])
 
     try {
-      const postData: any = {
-        user_id: user.id,
-        text: content, // Store text directly in the text column
-        data: {
-          type: 'text',
-          hashtags: hashtags,
-        },
-        visibility: visibility,
-        content_type: 'text',
-        publish_status: 'published',
-        entity_type: entityType,
-        entity_id: entityId,
-      }
+      await createActivity({
+        activityType: 'post_created',
+        entityType,
+        entityId,
+        isPublic: visibility === 'public',
+        content,
+        metadata: { hashtags },
+      })
 
-      const { data, error } = await supabase.from('activities').insert(postData).select().single()
-
-      if (error) throw error
-
-      if (onPostCreated && data) {
-        onPostCreated(data)
+      if (onPostCreated) {
+        onPostCreated({} as Post)
       }
 
       // Reset form
@@ -93,7 +82,7 @@ export default function PostEditor({
     } finally {
       setSubmitting(false)
     }
-  }, [user, content, hashtags, visibility, entityType, entityId, onPostCreated, supabase])
+  }, [user, content, hashtags, visibility, entityType, entityId, onPostCreated, createActivity])
 
   const addHashtag = useCallback(
     (tag: string) => {

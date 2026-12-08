@@ -2,6 +2,88 @@ import { query } from '../_generated/server'
 import { v } from 'convex/values'
 
 /**
+ * Get event by ID — replaces supabase.from('events').eq('id', id).single()
+ */
+export const getEventById = query({
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    // Try multiple possible ID field names
+    const allEvents = await ctx.db.query('events').collect()
+    return (
+      allEvents.find((e: any) => e.id === args.id || e._id === args.id) ?? null
+    )
+  },
+})
+
+/**
+ * Get event analytics — replaces supabase.from('event_analytics').select('*').eq('event_id', ...)
+ */
+export const getEventAnalytics = query({
+  args: { eventId: v.string() },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query('event_analytics' as any).collect()
+    return rows
+      .filter((r: any) => r.eventId === args.eventId || r.event_id === args.eventId)
+      .sort((a: any, b: any) => {
+        const aDate = new Date(a.date ?? a.createdAt ?? 0).getTime()
+        const bDate = new Date(b.date ?? b.createdAt ?? 0).getTime()
+        return bDate - aDate
+      })
+  },
+})
+
+/**
+ * Get event comments for moderation
+ */
+export const getEventComments = query({
+  args: { eventId: v.string() },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query('event_comments' as any).collect()
+    return rows
+      .filter((r: any) => r.eventId === args.eventId || r.event_id === args.eventId)
+      .sort((a: any, b: any) => {
+        const aDate = new Date(a.created_at ?? a.createdAt ?? 0).getTime()
+        const bDate = new Date(b.created_at ?? b.createdAt ?? 0).getTime()
+        return bDate - aDate
+      })
+  },
+})
+
+/**
+ * Get event chat messages for moderation
+ */
+export const getEventChatMessages = query({
+  args: { eventId: v.string() },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query('event_chat_messages' as any).collect()
+    return rows
+      .filter((r: any) => r.eventId === args.eventId || r.event_id === args.eventId)
+      .sort((a: any, b: any) => {
+        const aDate = new Date(a.created_at ?? a.createdAt ?? 0).getTime()
+        const bDate = new Date(b.created_at ?? b.createdAt ?? 0).getTime()
+        return bDate - aDate
+      })
+  },
+})
+
+/**
+ * Get event approval log
+ */
+export const getEventApprovalLog = query({
+  args: { eventId: v.string() },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query('event_approvals' as any).collect()
+    return rows
+      .filter((r: any) => r.eventId === args.eventId || r.event_id === args.eventId)
+      .sort((a: any, b: any) => {
+        const aDate = new Date(a.reviewed_at ?? a.reviewedAt ?? 0).getTime()
+        const bDate = new Date(b.reviewed_at ?? b.reviewedAt ?? 0).getTime()
+        return bDate - aDate
+      })
+  },
+})
+
+/**
  * Get event registrations for an event
  */
 export const getEventRegistrations = query({

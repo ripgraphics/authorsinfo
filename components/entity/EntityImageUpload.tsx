@@ -4,7 +4,6 @@ import { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
 import { Camera, Crop, ImageIcon, X } from 'lucide-react'
-import { createBrowserClient } from '@supabase/ssr'
 import { clearCache } from '@/lib/request-utils'
 import { isValidCloudinaryUrl, validateAndSanitizeImageUrl } from '@/lib/utils/image-url-validation'
 import { ReusableModal } from '@/components/ui/reusable-modal'
@@ -93,10 +92,6 @@ export function EntityImageUpload({
   const [croppedImage, setCroppedImage] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
 
   useEffect(() => {
     // Load Cloudinary Upload Widget script

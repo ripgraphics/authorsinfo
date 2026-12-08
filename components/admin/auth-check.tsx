@@ -2,56 +2,47 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
-import type { Database } from '@/types/database'
 import { Loader } from 'lucide-react'
 
 export function AdminAuthCheck({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
   const router = useRouter()
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  // Auth check delegated to server-side Convex auth
+  // Client-side check uses session token if available
+  const [user, setUser] = useState<any>(null)
+
+  useEffect(() => {
+    async function loadUser() {
+      try {
+        const resp = await fetch('/api/auth/me')
+        if (resp.ok) setUser(await resp.json())
+      } catch {}
+    }
+    loadUser()
+  }, [])
 
   useEffect(() => {
     async function checkAdminStatus() {
       try {
-        // Check if user is authenticated
-        const {
-          data: { user },
-          error: authError,
-        } = await supabase.auth.getUser()
-
-        if (authError || !user) {
+        if (!user) {
           router.push('/login')
           return
         }
 
-        // Check public.profiles for admin/super-admin role
-        const { data: profile, error: profileError } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('user_id', user.id)
-          .single()
-
-        let isUserAdmin = false
-
-        if (!profileError && profile) {
-          isUserAdmin =
-            profile.role === 'admin' ||
-            profile.role === 'super_admin' ||
-            profile.role === 'super-admin'
+        // Check admin role via API
+        const resp = await fetch('/api/admin/check')
+        if (!resp.ok) {
+          router.push('/')
+          return
         }
-
-        if (!isUserAdmin) {
-          console.log('User is not an admin')
+        
+        const { isAdmin } = await resp.json()
+        if (!isAdmin) {
           router.push('/')
           return
         }
 
-        // User is authenticated and has admin role
         setIsAdmin(true)
       } catch (error) {
         console.error('Error checking admin status:', error)
@@ -62,7 +53,7 @@ export function AdminAuthCheck({ children }: { children: React.ReactNode }) {
     }
 
     checkAdminStatus()
-  }, [router, supabase])
+  }, [router, user])
 
   if (isLoading) {
     return (

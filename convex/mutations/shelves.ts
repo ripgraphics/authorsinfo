@@ -58,7 +58,22 @@ export const createShelf = mutation({
       updated_at: now,
     })
 
-    return { success: true, shelf: { id: shelfId as unknown as string } }
+    // Return the same camelCase shape listShelves emits so callers can push
+    // the result straight into their shelf list.
+    return {
+      id: shelfId as unknown as string,
+      userId: supabaseUserId,
+      name: args.name.trim(),
+      description: args.description?.trim() ?? null,
+      icon: args.icon ?? null,
+      color: args.color ?? 'hsl(var(--chart-1))',
+      isDefault: false,
+      isPublic: args.isPublic !== undefined ? args.isPublic : true,
+      displayOrder: nextOrder,
+      createdAt: now,
+      updatedAt: now,
+      bookCount: 0,
+    }
   },
 })
 
@@ -72,6 +87,7 @@ export const updateShelf = mutation({
     description: v.optional(v.string()),
     icon: v.optional(v.string()),
     color: v.optional(v.string()),
+    displayOrder: v.optional(v.number()),
     isPublic: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -86,8 +102,11 @@ export const updateShelf = mutation({
     }
     const supabaseUserId = ((user as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
 
-    const shelf = await ctx.db.get('custom_shelves' as any, args.shelfId as never)
-    if (!shelf || (shelf as { user_id?: string }).user_id !== supabaseUserId) {
+    // Synthetic default-shelf ids (`default-...`) and unknown ids normalize to
+    // null — report them as not found instead of letting db.get throw.
+    const shelfDocId = ctx.db.normalizeId('custom_shelves' as any, args.shelfId)
+    const shelf = shelfDocId ? ((await ctx.db.get('custom_shelves' as any, shelfDocId)) as any) : null
+    if (!shelfDocId || !shelf || (shelf as { user_id?: string }).user_id !== supabaseUserId) {
       throw new Error('Shelf not found')
     }
 
@@ -96,12 +115,13 @@ export const updateShelf = mutation({
     if (args.description !== undefined) updateData.description = args.description
     if (args.icon !== undefined) updateData.icon = args.icon
     if (args.color !== undefined) updateData.color = args.color
+    if (args.displayOrder !== undefined) updateData.display_order = args.displayOrder
     if (args.isPublic !== undefined) updateData.is_public = args.isPublic
     updateData.updated_at = new Date().toISOString()
 
-    await ctx.db.patch(args.shelfId as never, updateData)
+    await ctx.db.patch(shelfDocId, updateData)
 
-    return { success: true }
+    return { success: true, shelf: { ...shelf, ...updateData } }
   },
 })
 
@@ -124,9 +144,15 @@ export const deleteShelf = mutation({
     }
     const supabaseUserId = ((user as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
 
-    const shelf = await ctx.db.get('custom_shelves' as any, args.shelfId as never)
-    if (!shelf || (shelf as { user_id?: string }).user_id !== supabaseUserId) {
+    // Synthetic default-shelf ids (`default-...`) and unknown ids normalize to
+    // null — report them as not found instead of letting db.get throw.
+    const shelfDocId = ctx.db.normalizeId('custom_shelves' as any, args.shelfId)
+    const shelf = shelfDocId ? ((await ctx.db.get('custom_shelves' as any, shelfDocId)) as any) : null
+    if (!shelfDocId || !shelf || (shelf as { user_id?: string }).user_id !== supabaseUserId) {
       throw new Error('Shelf not found')
+    }
+    if ((shelf as { is_default?: boolean }).is_default) {
+      throw new Error('Cannot delete default shelf')
     }
 
     // Remove all shelf books first
@@ -138,7 +164,7 @@ export const deleteShelf = mutation({
       await ctx.db.delete(sb._id)
     }
 
-    await ctx.db.delete(args.shelfId as never)
+    await ctx.db.delete(shelfDocId)
 
     return { success: true }
   },
@@ -167,10 +193,24 @@ export const addBookToShelf = mutation({
     }
     const supabaseUserId = ((user as { supabaseId?: string | null }).supabaseId as string | null | undefined) ?? userId
 
-    // Verify shelf ownership
-    const shelf = await ctx.db.get('custom_shelves' as any, args.shelfId as never)
-    if (!shelf || (shelf as { user_id?: string }).user_id !== supabaseUserId) {
+    // Verify shelf ownership (synthetic `default-...` ids normalize to null).
+    const shelfDocId = ctx.db.normalizeId('custom_shelves' as any, args.shelfId)
+    const shelf = shelfDocId ? ((await ctx.db.get('custom_shelves' as any, shelfDocId)) as any) : null
+    if (!shelfDocId || !shelf || (shelf as { user_id?: string }).user_id !== supabaseUserId) {
       throw new Error('Shelf not found')
+    }
+
+    // The book must exist — addressed by Convex _id or legacy Supabase id.
+    const bookDocId = ctx.db.normalizeId('books', args.bookId)
+    const bookByConvexId = bookDocId ? await ctx.db.get('books', bookDocId) : null
+    const book = bookByConvexId
+      ? bookByConvexId
+      : await ctx.db
+          .query('books')
+          .withIndex('by_supabase_id', q => q.eq('supabaseId', args.bookId))
+          .first()
+    if (!book) {
+      throw new Error('Book not found')
     }
 
     // Check if book already on shelf

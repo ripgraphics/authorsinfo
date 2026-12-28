@@ -2,6 +2,7 @@ import { query } from '../_generated/server'
 import { v } from 'convex/values'
 import { loadFriendshipsFor, otherParty, resolveUserKey } from '../shared/friends'
 import { resolveAvatarUrls, resolveCoverUrls } from '../shared/images'
+import { enrichBooksWithCovers } from '../shared/bookCovers'
 
 const PLACEHOLDER_AVATAR = '/placeholder.svg?height=200&width=200'
 const PLACEHOLDER_COVER = '/placeholder.svg?height=400&width=1200'
@@ -130,7 +131,8 @@ export const getProfilePageData = query({
 
     const booksRead = ownerProgress.filter((p: any) => p.status === 'completed').length
 
-    const allBooks = await ctx.db.query('books').take(2000)
+    const allBooksRaw = await ctx.db.query('books').take(2000)
+    const allBooks = await enrichBooksWithCovers(ctx, allBooksRaw)
     const bookKey = (b: any) => b.supabaseId ?? b.id ?? b._id
     const booksById = new Map(allBooks.map((b: any) => [bookKey(b), b]))
 
@@ -449,7 +451,8 @@ export const getCurrentlyReadingBooksForUser = query({
     }
     
     // Fetch books with cover images, permalinks, and pages
-    const books = await ctx.db.query('books').collect()
+    const rawBooks = await ctx.db.query('books').collect()
+    const books = await enrichBooksWithCovers(ctx, rawBooks)
     const bookKey = (b: any) => b.supabaseId ?? b.id ?? b._id
     const booksMap = new Map(
       books
@@ -536,7 +539,8 @@ export const getUserBooks = query({
   args: { userId: v.string(), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const progress = await ctx.db.query('reading_progress').collect()
-    const books = await ctx.db.query('books').collect()
+    const rawBooks = await ctx.db.query('books').collect()
+    const books = await enrichBooksWithCovers(ctx, rawBooks)
     const bookAuthors = await ctx.db.query('book_authors').collect()
     const authors = await ctx.db.query('authors').collect()
     

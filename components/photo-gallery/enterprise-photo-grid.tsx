@@ -320,8 +320,9 @@ export function EnterprisePhotoGrid({
         
         let data: any[]
         try {
-          const result = await apiFetch<{ items: any[]; total: number }>(albumImagesUrl)
-          data = result.items || []
+          const result: any = await apiFetch<any>(albumImagesUrl)
+          // API returns a bare array; tolerate the older { items } shape too
+          data = Array.isArray(result) ? result : result?.items || []
         } catch (e: any) {
           console.error('Failed to load album images:', e?.message)
           setLoading(false)
@@ -336,13 +337,14 @@ export function EnterprisePhotoGrid({
         }
 
         const processedPhotos: Photo[] = (data || []).map((item: any) => {
-          const image = item.images
+          // The route joins the full image record as `item.image`
+          const image = item.image
 
           // If we have enhanced album data, use it to get the correct is_cover status
           let isCover = item.is_cover
           if (enhancedAlbumData && enhancedAlbumData.images) {
             const enhancedImage = enhancedAlbumData.images.find(
-              (img: any) => img.image?.id === image.id
+              (img: any) => img.image?.id === image.id || img.image_id === image.id || img.imageId === image.id
             )
             if (enhancedImage) {
               isCover = enhancedImage.is_cover

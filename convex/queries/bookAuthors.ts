@@ -1,5 +1,6 @@
 import { query } from '../_generated/server'
 import { v } from 'convex/values'
+import { enrichBooksWithCovers } from '../shared/bookCovers'
 
 /**
  * Get books associated with an author (by Supabase UUID or Convex _id)
@@ -26,7 +27,8 @@ export const getBooksByAuthor = query({
     // Fetch those books
     if (bookIds.length === 0) return []
     const allBooks = await ctx.db.query('books').collect()
-    return allBooks.filter(b => bookIds.includes(b.supabaseId ?? b._id))
+    const filtered = allBooks.filter(b => bookIds.includes(b.supabaseId ?? b._id))
+    return enrichBooksWithCovers(ctx, filtered)
   },
 })
 
@@ -111,6 +113,7 @@ export const getBooksByAuthorId = query({
     // Fetch those books
     if (bookIds.length === 0) return []
     const allBooks = await ctx.db.query('books').collect()
-    return allBooks.filter(b => bookIds.includes(b.supabaseId ?? b._id))
+    const filtered = allBooks.filter(b => bookIds.includes(b.supabaseId ?? b._id))
+    return enrichBooksWithCovers(ctx, filtered)
   },
 })

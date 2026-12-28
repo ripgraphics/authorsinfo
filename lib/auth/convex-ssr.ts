@@ -10,6 +10,13 @@ import { api } from '@/convex/_generated/api'
 
 export interface AuthenticatedConvexRoute {
   user: { id: string; name?: string | null; email: string }
+  /**
+   * The caller's Convex access token. Pass it as `{ token }` to
+   * `fetchMutation`/`fetchQuery` from `convex/nextjs` — those helpers do not
+   * forward cookies, so a mutation that calls `getAuthUserId` would otherwise
+   * run unauthenticated.
+   */
+  accessToken: string
 }
 
 // Setup is done lazily on first call so Jest can mock this module without
@@ -89,6 +96,34 @@ export async function requireConvexUser(): Promise<{
         name: user.name ?? null,
         email: user.email,
       },
+      accessToken,
+    },
+  }
+}
+
+/**
+ * Like `requireConvexUser`, but returns `null` instead of a 401 when the
+ * request is unauthenticated. Use for routes that must serve public content
+ * (e.g. public photo albums) while still knowing the viewer when signed in.
+ */
+export async function getOptionalConvexUser(): Promise<{
+  user: { id: string; name?: string | null; email: string }
+} | null> {
+  const authSetup = await getAuthSetup()
+  const accessToken = await authSetup.convexAuthNextjsAccessToken()
+  if (!accessToken) return null
+
+  const { ConvexHttpClient } = await import('convex/browser')
+  const client = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!)
+  client.setAuth(accessToken)
+  const user = await client.query(api.auth.getCurrentUser, {})
+  if (!user) return null
+
+  return {
+    user: {
+      id: user.userId,
+      name: user.name ?? null,
+      email: user.email,
     },
   }
 }

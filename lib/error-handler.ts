@@ -104,6 +104,41 @@ export function nextErrorResponse(
 }
 
 /**
+ * Maps an error thrown by a Convex function (via `fetchQuery`/`fetchMutation`)
+ * to a client-safe NextResponse.
+ *
+ * The Convex client surfaces the server-side throw as
+ * `"[Request ID: ...] ...\\nUncaught Error: <text>"`. The fixed strings our
+ * own mutations throw ("Shelf not found", "Authentication required", …) are
+ * safe to echo back with the right status code; anything else falls through to
+ * {@link nextErrorResponse}, which sanitizes it.
+ */
+export function convexErrorResponse(
+  error: unknown,
+  defaultMessage: string = 'Operation failed',
+  statusCode: number = 500
+): NextResponse<ErrorResponse> {
+  const raw = error instanceof Error ? error.message : String(error)
+  const thrown = raw.includes('Uncaught Error:')
+    ? (raw.split('Uncaught Error:')[1]?.split('\n')[0]?.trim() || raw)
+    : raw
+
+  if (thrown.includes('Authentication required')) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+  }
+  if (thrown.includes('Cannot delete default shelf')) {
+    return NextResponse.json({ error: thrown }, { status: 400 })
+  }
+  if (thrown.toLowerCase().includes('not found')) {
+    return NextResponse.json({ error: thrown }, { status: 404 })
+  }
+  if (thrown.toLowerCase().includes('already')) {
+    return NextResponse.json({ error: thrown }, { status: 400 })
+  }
+  return nextErrorResponse(error, defaultMessage, statusCode)
+}
+
+/**
  * Type-safe database error handler
  * Checks for common database errors and returns appropriate status codes
  */

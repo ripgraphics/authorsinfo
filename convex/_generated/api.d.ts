@@ -30,8 +30,10 @@ import type * as mutations_notifications from "../mutations/notifications.js";
 import type * as mutations_photos from "../mutations/photos.js";
 import type * as mutations_publishers from "../mutations/publishers.js";
 import type * as mutations_reading_progress from "../mutations/reading_progress.js";
+import type * as mutations_remap_album_owner_ids from "../mutations/remap_album_owner_ids.js";
 import type * as mutations_setAlbumCover from "../mutations/setAlbumCover.js";
 import type * as mutations_shelves from "../mutations/shelves.js";
+import type * as mutations_sync_profiles from "../mutations/sync_profiles.js";
 import type * as mutations_uploads from "../mutations/uploads.js";
 import type * as queries_activities from "../queries/activities.js";
 import type * as queries_admin from "../queries/admin.js";
@@ -42,6 +44,7 @@ import type * as queries_bookImages from "../queries/bookImages.js";
 import type * as queries_bookList from "../queries/bookList.js";
 import type * as queries_books from "../queries/books.js";
 import type * as queries_comments from "../queries/comments.js";
+import type * as queries_contactInfo from "../queries/contactInfo.js";
 import type * as queries_debug from "../queries/debug.js";
 import type * as queries_discussions from "../queries/discussions.js";
 import type * as queries_engagement from "../queries/engagement.js";
@@ -65,10 +68,13 @@ import type * as queries_timeline from "../queries/timeline.js";
 import type * as queries_users from "../queries/users.js";
 import type * as queries_users_by_permalink from "../queries/users_by_permalink.js";
 import type * as seed_dev from "../seed_dev.js";
+import type * as shared_bookCovers from "../shared/bookCovers.js";
 import type * as shared_follows from "../shared/follows.js";
 import type * as shared_friends from "../shared/friends.js";
 import type * as shared_images from "../shared/images.js";
 import type * as supabaseTables from "../supabaseTables.js";
+import type * as tables from "../tables.js";
+import type * as tables_mutations from "../tables_mutations.js";
 
 import type {
   ApiFromModules,
@@ -99,8 +105,10 @@ declare const fullApi: ApiFromModules<{
   "mutations/photos": typeof mutations_photos;
   "mutations/publishers": typeof mutations_publishers;
   "mutations/reading_progress": typeof mutations_reading_progress;
+  "mutations/remap_album_owner_ids": typeof mutations_remap_album_owner_ids;
   "mutations/setAlbumCover": typeof mutations_setAlbumCover;
   "mutations/shelves": typeof mutations_shelves;
+  "mutations/sync_profiles": typeof mutations_sync_profiles;
   "mutations/uploads": typeof mutations_uploads;
   "queries/activities": typeof queries_activities;
   "queries/admin": typeof queries_admin;
@@ -111,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   "queries/bookList": typeof queries_bookList;
   "queries/books": typeof queries_books;
   "queries/comments": typeof queries_comments;
+  "queries/contactInfo": typeof queries_contactInfo;
   "queries/debug": typeof queries_debug;
   "queries/discussions": typeof queries_discussions;
   "queries/engagement": typeof queries_engagement;
@@ -134,10 +143,13 @@ declare const fullApi: ApiFromModules<{
   "queries/users": typeof queries_users;
   "queries/users_by_permalink": typeof queries_users_by_permalink;
   seed_dev: typeof seed_dev;
+  "shared/bookCovers": typeof shared_bookCovers;
   "shared/follows": typeof shared_follows;
   "shared/friends": typeof shared_friends;
   "shared/images": typeof shared_images;
   supabaseTables: typeof supabaseTables;
+  tables: typeof tables;
+  tables_mutations: typeof tables_mutations;
 }>;
 
 /**

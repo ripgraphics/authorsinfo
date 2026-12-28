@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
               success: true,
               albums: [
                 {
-                  id: `convex-${entityType ?? 'entity'}-${entityId}`,
+                  id: `convex-${entityType ?? 'entity'}-${entityId}${albumPurpose ? `-${albumPurpose}` : ''}`,
                   name: purposeName ?? 'Gallery Images',
                   entity_id: entityId,
                   entity_type: entityType,

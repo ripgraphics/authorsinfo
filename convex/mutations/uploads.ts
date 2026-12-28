@@ -46,6 +46,33 @@ export const recordImageUpload = mutation({
       updatedAt: now,
     })
 
+    // Maintain profiles.avatar_image_id / cover_image_id when this image is an
+    // avatar or cover linked to a user/author entity. The resolver
+    // (shared/images.ts) reads these columns as the source of truth.
+    const meta = (args.metadata ?? null) as
+      | { entity_id?: string | null; entity_type?: string | null; image_type?: string | null }
+      | null
+    if (meta && meta.entity_id && meta.image_type) {
+      const entityTypes = ['user', 'author']
+      if (entityTypes.includes(meta.entity_type ?? '')) {
+        const users = await ctx.db.query('users').collect()
+        const targetUser = users.find((u: any) => u.supabaseId === meta.entity_id || u._id === meta.entity_id)
+        if (targetUser) {
+          const profiles = await ctx.db.query('profiles').collect()
+          const profile = profiles.find((p: any) => p.userId === targetUser.supabaseId || p.supabaseId === targetUser.supabaseId || p.userId === targetUser._id)
+          if (profile) {
+            const field = meta.image_type === 'cover' || meta.image_type === 'entity_header_cover' || meta.image_type === 'author_cover'
+              ? 'cover_image_id'
+              : 'avatar_image_id'
+            await ctx.db.patch(profile._id, {
+              [field]: image,
+              updatedAt: new Date().toISOString(),
+            })
+          }
+        }
+      }
+    }
+
     return { success: true, image }
   },
 })

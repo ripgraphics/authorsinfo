@@ -239,6 +239,16 @@ export function EnterprisePhotoViewer({
     }
   }, [user])
 
+  // Keep the active photo in sync with the photos list / current index.
+  // Without this, `photo` stays null and the viewer renders nothing
+  // (e.g. clicking a feed post image opens an empty/absent modal).
+  useEffect(() => {
+    const current = photos[currentIndex] ?? null
+    if (current) {
+      setPhoto(current)
+    }
+  }, [currentIndex, photos])
+
   // Load album owner information when component mounts
   useEffect(() => {
     if (albumId) {

@@ -1,5 +1,6 @@
 import { query } from '../_generated/server'
 import { v } from 'convex/values'
+import { enrichBooksWithCovers } from '../shared/bookCovers'
 
 // Type definitions for Convex documents
 interface ConvexBook {
@@ -74,7 +75,10 @@ export const getBook = query({
       .query('books')
       .filter(q => q.or(q.eq(q.field('supabaseId'), args.id), q.eq(q.field('_id'), args.id)))
       .take(1)
-    return results[0] ?? null
+    const book = results[0]
+    if (!book) return null
+    const enriched = await enrichBooksWithCovers(ctx, [book])
+    return enriched[0]
   },
 })
 
@@ -99,7 +103,7 @@ export const listBooks = query({
     }
 
     const limit = args.limit ?? 100
-    return books.slice(0, limit)
+    return enrichBooksWithCovers(ctx, books.slice(0, limit))
   },
 })
 
@@ -131,8 +135,10 @@ export const getBookDetails = query({
       .filter(q => q.eq(q.field('supabaseId'), book.publisherId ?? ''))
       .take(1)
 
+    const [enrichedBook] = await enrichBooksWithCovers(ctx, [book])
+
     return {
-      book,
+      book: enrichedBook,
       authors: filteredAuthors,
       publisher: publisherResults[0] ?? null,
       bindingType: null,
@@ -209,7 +215,7 @@ export const getBooksByAuthorId = query({
     const allBooks = await ctx.db.query('books').collect()
     const filtered = allBooks.filter(b => bookIds.includes(b.supabaseId ?? b._id))
     const limit = args.limit ?? 10
-    return filtered.slice(0, limit)
+    return enrichBooksWithCovers(ctx, filtered.slice(0, limit))
   },
 })
 
@@ -253,7 +259,7 @@ export const getBooksByPublisherId = query({
       .query('books')
       .filter(q => q.eq(q.field('publisherId'), publisherSupabaseId))
       .take(args.limit ?? 10)
-    return books
+    return enrichBooksWithCovers(ctx, books)
   },
 })
 

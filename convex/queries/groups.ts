@@ -1,5 +1,6 @@
 import { query } from '../_generated/server'
 import { v } from 'convex/values'
+import { enrichBooksWithCovers } from '../shared/bookCovers'
 
 /**
  * Get a group by ID (Supabase UUID or Convex _id)
@@ -108,7 +109,7 @@ export const getGroupBooks = query({
       .filter(q => q.or(...bookIds.map(id => q.eq(q.field('_id'), id))))
       .take(500)
 
-    return bookResults
+    return enrichBooksWithCovers(ctx, bookResults)
   },
 })
 

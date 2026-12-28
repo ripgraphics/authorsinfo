@@ -693,7 +693,7 @@ const EnterpriseTimelineActivities = React.memo(
 
     // Real-time updates: refetch on new activity affecting this timeline
     useEffect(() => {
-      if (!enableRealTime) return
+      if (!enableRealTime || !supabase) return
       const channel = supabase
         .channel('timeline-updates-optimized')
         .on(

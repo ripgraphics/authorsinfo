@@ -1,18 +1,17 @@
 ﻿import { NextRequest, NextResponse } from 'next/server'
 import { fetchQuery } from 'convex/nextjs'
 import { api } from '@/convex/_generated/api'
-import { requireConvexUser } from '@/lib/auth/convex-ssr'
 
 /**
  * GET /api/timeline?entityType=&entityId=&limit=&offset=
  *
  * Timeline activities backed by Convex `posts` table. Replaces the dead Supabase
  * read so the enterprise timeline component gets real data instead of a 500.
+ * Public read endpoint: anonymous callers only receive public posts — the
+ * Convex query enforces that via `ctx.auth.getUserIdentity()`, so no auth
+ * gate is required (this endpoint is called from public entity pages).
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireConvexUser()
-  if (!auth.ok) return auth.response
-
   const { searchParams } = new URL(request.url)
   const entityType = (searchParams.get('entityType') || '').trim()
   const entityId = (searchParams.get('entityId') || '').trim()

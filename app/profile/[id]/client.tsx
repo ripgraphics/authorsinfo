@@ -133,7 +133,6 @@ export function ClientProfilePage({
   // Use real data from props
   const realName = user?.name || 'Unknown User'
   const realUsername = user?.permalink || user?.name?.split(' ').join('').toLowerCase() || 'user'
-  const realBooksRead = userStats.booksRead
   const realFriendsCount = userStats.friendsCount
   const realFollowersCount = userStats.followersCount || 0
   const realLocation = userStats.location
@@ -152,7 +151,7 @@ export function ClientProfilePage({
   const userStatsForHeader = [
     {
       icon: <BookOpen className="h-4 w-4 mr-1" />,
-      text: `${realBooksRead} books read`,
+      text: `${books.length} books read`,
       href: `${profileUrl}?tab=books`,
     },
     {
@@ -353,7 +352,7 @@ export function ClientProfilePage({
             <div className="profile-page__tab-content">
               <ProfileBooksList
                 books={books}
-                title={`My Books (${realBooksRead})`}
+                title={`My Books (${books.length})`}
                 emptyMessage="No books yet"
                 emptySearchMessage="No books found matching your search"
                 showFilterStatus={true}

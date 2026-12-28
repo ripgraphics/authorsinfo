@@ -15,7 +15,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SearchModal } from '@/components/admin/search-modal'
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/theme-provider'
 import { useAuthActions } from '@convex-dev/auth/react'
 import Link from 'next/link'
 import {

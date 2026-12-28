@@ -13,15 +13,41 @@ export const getPublisher = query({
 })
 
 /**
- * List all publishers
+ * List all publishers (optionally searched / sorted / paginated)
  */
 export const listPublishers = query({
-  args: {},
-  handler: async (ctx, _args) => {
-    const publishers = await ctx.db.query('publishers').collect()
-    // Sort by name in JavaScript since we don't have typed indexes yet
-    return publishers.sort((a: any, b: any) => 
-      (a.name ?? '').localeCompare(b.name ?? '')
-    )
+  args: {
+    search: v.optional(v.string()),
+    sortBy: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    offset: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    let publishers = await ctx.db.query('publishers').collect()
+
+    if (args.search) {
+      const searchLower = args.search.toLowerCase()
+      publishers = publishers.filter((p: any) =>
+        p.name?.toLowerCase().includes(searchLower),
+      )
+    }
+
+    // Sort in JavaScript since the publishers rows are v.any() catch-alls
+    const sortBy = args.sortBy ?? 'name'
+    publishers.sort((a: any, b: any) => {
+      const aVal = a[sortBy]
+      const bVal = b[sortBy]
+      if (typeof aVal === 'string' && typeof bVal === 'string') {
+        return aVal.localeCompare(bVal)
+      }
+      if (typeof aVal === 'number' && typeof bVal === 'number') {
+        return aVal - bVal
+      }
+      return 0
+    })
+
+    const limit = args.limit ?? publishers.length
+    const offset = args.offset ?? 0
+    return publishers.slice(offset, offset + limit)
   },
 })

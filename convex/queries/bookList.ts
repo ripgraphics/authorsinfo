@@ -1,5 +1,6 @@
 import { query } from '../_generated/server'
 import { v } from 'convex/values'
+import { enrichBooksWithCovers } from '../shared/bookCovers'
 
 // Types for type-safe returns
 interface BookResult {
@@ -43,20 +44,6 @@ export const listBooks = query({
   handler: async (ctx, args) => {
     let books = await ctx.db.query('books').collect()
 
-    // Fetch all images once for joining
-    const allImages = await ctx.db.query('images').collect()
-
-    // Build a map: alt_text -> front cover image
-    // The entity_id in images points to old Supabase IDs that no longer exist.
-    // Instead, match by alt_text (which equals the book title).
-    const titleToCoverImage = new Map<string, any>()
-    allImages.forEach(img => {
-      if (img.image_type === 'book_cover_front' && img.alt_text && img.url) {
-        // Use the full alt_text as key for exact match
-        titleToCoverImage.set(img.alt_text, img)
-      }
-    })
-
     // Apply filters
     if (args.search) {
       const searchLower = args.search.toLowerCase()
@@ -99,13 +86,8 @@ export const listBooks = query({
       return 0
     })
 
-    // Enrich books with cover images by matching title to alt_text
-    const enrichedBooks = books.map(book => {
-      const coverImage = titleToCoverImage.get(book.title)
-      const coverUrl = coverImage?.url || book.coverUrl
-
-      return { ...book, coverUrl }
-    })
+    // Enrich books with cover images via the shared title-based matcher
+    const enrichedBooks = await enrichBooksWithCovers(ctx, books)
 
     // Pagination
     const limit = args.limit ?? 20

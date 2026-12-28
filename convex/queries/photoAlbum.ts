@@ -40,9 +40,11 @@ export const getAlbumById = query({
 export const getAlbumImages = query({
   args: { albumId: v.string() },
   handler: async (ctx, args) => {
+    // Album rows use the snake_case `album_id` column (imported from
+    // Supabase); `albumId` does not exist, so filtering on it matches nothing.
     const rows = await ctx.db
       .query('album_images')
-      .filter(q => q.eq(q.field('albumId'), args.albumId))
+      .filter(q => q.eq(q.field('album_id'), args.albumId))
       .collect()
 
     // Resolve each image_id back to the full image record

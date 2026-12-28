@@ -196,8 +196,8 @@ export function HorizontalScroller({
                   onClick={() => handleItemClick(item)}
                   className={`flex-shrink-0 flex items-center justify-center gap-2 px-3 py-1.5 text-sm font-medium h-12 min-w-[90px] whitespace-nowrap transition-colors cursor-pointer ${
                     activeId === item.id
-                      ? 'bg-app-theme-blue text-primary-foreground'
-                      : 'text-primary hover:bg-app-theme-blue hover:text-primary-foreground'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-primary hover:bg-primary hover:text-primary-foreground'
                   } ${item.disabled ? 'opacity-50 cursor-not-allowed' : ''} ${itemClassName}`}
                   role={isTab ? 'tab' : undefined}
                   aria-selected={isTab ? activeId === item.id : undefined}
@@ -228,8 +228,8 @@ export function HorizontalScroller({
               onClick={() => handleItemClick(item)}
               className={`flex items-center justify-center gap-2 whitespace-nowrap px-3 py-1.5 text-sm font-medium h-12 transition-colors cursor-pointer ${
                 activeId === item.id
-                  ? 'bg-app-theme-blue text-primary-foreground'
-                  : 'text-primary hover:bg-app-theme-blue hover:text-primary-foreground'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-primary hover:bg-primary hover:text-primary-foreground'
               } ${item.disabled ? 'opacity-50 cursor-not-allowed' : ''} ${itemClassName}`}
               role={isTab ? 'tab' : undefined}
               aria-selected={isTab ? activeId === item.id : undefined}

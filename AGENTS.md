@@ -77,6 +77,7 @@ try {
 ## Component and UI Conventions
 
 - **Fully reusable components:** Every component must be usable anywhere in the application. No hardcoded routes, page-specific logic, or assumptions about where the component will render.
+- **Prop-driven, no baked-in data:** All components must be fully prop-driven. Data, labels, images, defaults that vary by context, and any entity-specific values must come from props (or the caller's container), never hardcoded inside the component. A component that renders different content for different entities is embedding page-specific logic and must be refactored to receive that content as props instead.
 - **Expand, do not duplicate:** Always extend an existing component rather than creating a new one for the same purpose. Search first; if a similar component exists, refactor and expand it.
 - **UI primitives:** Use `components/ui/` (shadcn) before building custom components
 - **Before creating components:** Search `components/ui/`, `components/enterprise/`, `components/entity/`, `components/group/` for existing solutions

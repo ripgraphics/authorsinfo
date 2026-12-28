@@ -27,8 +27,11 @@ export async function GET(
       return NextResponse.json({ error: 'Album not found' }, { status: 404 })
     }
 
-    // Verify user has access (owner or public album)
-    if (album.ownerId !== authResult.context.user.id && !album.isPublic) {
+    // Verify user has access (owner or public album). Album rows use
+    // snake_case fields; owner_id holds the Convex user _id.
+    const albumOwnerId: string | null = album.owner_id ?? album.ownerId ?? null
+    const isPublic: boolean = album.is_public ?? album.isPublic ?? false
+    if (albumOwnerId !== authResult.context.user.id && !isPublic) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

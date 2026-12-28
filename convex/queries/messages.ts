@@ -6,7 +6,7 @@
  */
 import type { QueryCtx } from '../_generated/server'
 import { query } from '../_generated/server'
-import { resolveAvatarUrls } from '../shared/images'
+import { resolveImageUrlsById } from '../shared/images'
 import { loadUserMap, resolveUserKey } from '../shared/friends'
 
 type AnyCtx = QueryCtx
@@ -61,7 +61,7 @@ export const getGroupInbox = query({
       .filter(Boolean) as string[]
     )]
     const imageById = coverImageIds.length > 0
-      ? new Map(await resolveAvatarUrls(ctx, coverImageIds))
+      ? await resolveImageUrlsById(ctx, coverImageIds)
       : new Map<string, string>()
 
     const latestByChannel = new Map<string, Record<string, unknown>>()

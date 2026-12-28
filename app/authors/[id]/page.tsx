@@ -66,10 +66,13 @@ async function getAuthorBooks(authorId: string) {
       return []
     }
 
+    // Convex book rows carry no `id` field; the Convex `_id` is the
+    // canonical key (book lookups match on `_id`). Covers are attached
+    // as `coverUrl` by enrichBooksWithCovers.
     return bookAuthors.map((book: any) => ({
-      id: book.id,
+      id: book._id || book.id,
       title: book.title,
-      cover_image_url: book.cover_image_url || book.coverImageId || null,
+      cover_image_url: book.coverUrl || book.cover_image_url || null,
     }))
   } catch (error) {
     console.error('Error in getAuthorBooks:', error)
@@ -165,27 +168,42 @@ async function getCurrentlyReadingBooksByAuthor(authorId: string, currentUserId:
     )
     const usersMap = new Map<string, any>(users.filter(Boolean).map((u: any) => [u.id || u._id, u]))
 
-    // Transform to match CurrentlyReadingBook interface
-    return readingProgress.map((rp: any) => {
+    // Group progress rows by book so each book appears once
+    // (multiple users may be reading the same book; rows are sorted updated_at desc, so the first row per book is the latest)
+    const byBook = new Map<string, { latest: any; readerIds: string[] }>()
+    for (const rp of readingProgress) {
       const bookId = rp.bookId || rp.book_id
+      if (!bookId) continue
       const userId = rp.userId || rp.user_id
+      const entry = byBook.get(bookId) ?? { latest: rp, readerIds: [] as string[] }
+      if (userId && !entry.readerIds.includes(userId)) {
+        entry.readerIds.push(userId)
+      }
+      byBook.set(bookId, entry)
+    }
+
+    // Transform to match CurrentlyReadingBook interface
+    return Array.from(byBook.entries()).map(([bookId, { latest, readerIds }]) => {
       const book = booksMap.get(bookId)
-      const user = usersMap.get(userId)
+      const user = readerIds.length > 0 ? usersMap.get(readerIds[0]) : null
+      const mutualFriendsReading = currentUserId ? readerIds.includes(currentUserId) ? 1 : 0 : 0
 
       return {
         id: bookId,
         title: book?.title || 'Unknown Book',
         coverImageUrl: book?.coverUrl || book?.coverImageId || null,
         author: book?.author ? { id: book.author.id, name: book.author.name } : null,
-        currentPage: rp.currentPage ?? rp.current_page ?? null,
-        totalPages: rp.totalPages ?? rp.total_pages ?? null,
-        percentage: rp.progressPercentage ?? rp.percentage ?? null,
+        currentPage: latest.currentPage ?? latest.current_page ?? null,
+        totalPages: latest.totalPages ?? latest.total_pages ?? null,
+        percentage: latest.progressPercentage ?? latest.percentage ?? null,
         user: user ? {
           id: user.id || user._id,
           name: user.name || 'Unknown User',
           avatarUrl: user.avatarId || null,
         } : null,
-        updatedAt: rp.updatedAt ?? rp.updated_at,
+        totalUsersReading: readerIds.length,
+        mutualFriendsReading,
+        updatedAt: latest.updatedAt ?? latest.updated_at,
       }
     })
   } catch (error) {

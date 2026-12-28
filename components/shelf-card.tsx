@@ -150,10 +150,10 @@ export function ShelfCard({
     <div
       onClick={handleCardClick}
       className={cn(
-        'group relative w-full p-4 rounded-lg border-2 transition-all cursor-pointer',
-        'hover:border-primary/50 hover:bg-accent',
+        'group relative w-full p-4 rounded-lg border transition-all cursor-pointer',
+        'hover:bg-accent hover:shadow-lg hover:shadow-black/10',
         isSelected
-          ? 'border-primary bg-primary/5'
+          ? 'border-border bg-primary/5 shadow-md shadow-black/10'
           : 'border-border bg-background',
         className
       )}

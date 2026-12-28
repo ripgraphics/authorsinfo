@@ -87,7 +87,15 @@ export function CurrentlyReadingSection({
   progressBarClassName = '',
   showAuthor = true,
 }: CurrentlyReadingSectionProps) {
-  const displayBooks = books.slice(0, maxBooks)
+  // Dedupe by book id so React keys stay unique even if a caller passes duplicates
+  const seenIds = new Set<string>()
+  const displayBooks = books.filter((book) => {
+    if (!book.id || seenIds.has(book.id)) {
+      return book.id ? false : true
+    }
+    seenIds.add(book.id)
+    return true
+  }).slice(0, maxBooks)
   
   // Default labels with customizable overrides
   const defaultLabels = {

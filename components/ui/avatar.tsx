@@ -10,8 +10,27 @@ interface AvatarProps {
   alt?: string
   name?: string
   size?: 'receipt' | 'xs' | 'sm' | 'md' | 'lg' | 'xl'
-  linkToProfile?: boolean
+  /** Optional URL to wrap the avatar in a link. Route targets are caller-supplied, never baked in. */
+  linkHref?: string
   className?: string
+}
+
+/**
+ * Guard against garbage-but-truthy image values ("null", "undefined", empty).
+ * next/image throws at render time when src is not a valid URL, so any value
+ * that cannot be used as an image source is treated as "no image".
+ */
+function isUsableImageUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const v = value.trim()
+  if (v === '' || v === 'null' || v === 'undefined') return false
+  if (v.startsWith('/') || v.startsWith('//') || v.startsWith('data:') || v.startsWith('blob:')) return true
+  try {
+    new URL(v)
+    return true
+  } catch {
+    return false
+  }
 }
 
 const sizeMap = {
@@ -53,11 +72,12 @@ export function Avatar({
   alt = 'Avatar',
   name = '',
   size = 'sm',
-  linkToProfile = false,
+  linkHref,
   className = '',
   children,
 }: AvatarProps & { children?: React.ReactNode }) {
   const conf = (sizeMap as any)[size] || sizeMap.sm
+  const safeSrc = isUsableImageUrl(src) ? src : undefined
 
   // If children are provided (shadcn/ui style), render them
   if (children) {
@@ -74,15 +94,15 @@ export function Avatar({
     <div
       className={`avatar-container relative ${conf.container} overflow-hidden rounded-full border-2 border-white shadow-md ${className}`}
     >
-      {src ? (
+      {safeSrc ? (
         <Image
-          src={src}
+          src={safeSrc}
           alt={alt || name || 'Avatar'}
           width={conf.img}
           height={conf.img}
           className="object-cover rounded-full"
           style={{ aspectRatio: '1 / 1' }}
-          unoptimized={src.startsWith('/api/avatar/')}
+          unoptimized={safeSrc.startsWith('/api/avatar/') || safeSrc.includes('res.cloudinary.com')}
           placeholder="blur"
           blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN88f8fAARNAf/5H5H6AAAAAElFTkSuQmCC"
         />
@@ -100,10 +120,10 @@ export function Avatar({
     </div>
   )
 
-  if (linkToProfile && id) {
+  if (linkHref) {
     return (
       <Link
-        href={`/authors/${id}`}
+        href={linkHref}
         className="avatar-link block hover:opacity-90 transition-opacity"
       >
         {avatarContent}
